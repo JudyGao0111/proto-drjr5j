@@ -25,11 +25,11 @@
     return u82hex(new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: hex2u8(cfg.salt), iterations: cfg.iter || 150000 }, key, 256)));
   }
 
-  const css = '#gate{position:fixed;inset:0;z-index:9999;display:flex;overflow:auto;padding:20px;background:linear-gradient(135deg,#E4501B,#F5A31A);font-family:"Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;color:#1C2230}'
+  const css = '#gate{position:fixed;inset:0;z-index:9999;display:flex;overflow:auto;padding:20px;background:linear-gradient(135deg,#7A4FA3,#B993DC);font-family:"Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;color:#2A2040}'
     + '#gate .g{margin:auto;background:#fff;border-radius:18px;padding:30px 28px;width:100%;max-width:400px;box-shadow:0 20px 60px rgba(0,0,0,.3)}#gate h1{font-size:21px;margin:0 0 6px}#gate p{margin:0 0 14px;color:#3C4557;font-size:14px;line-height:1.6}'
-    + '#gate .tag{display:inline-block;background:#FFF0E8;color:#C03E0E;font-weight:700;font-size:12px;border-radius:99px;padding:2px 10px;margin-bottom:10px}#gate label{display:block;font-weight:700;font-size:13px;margin-bottom:5px}'
-    + '#gate .row{display:flex;gap:8px}#gate input[type=password],#gate input[type=text]{flex:1;font:inherit;padding:10px 12px;border:1px solid #cfd4de;border-radius:9px;min-height:44px;min-width:0}#gate input:focus{outline:3px solid rgba(228,80,27,.25);border-color:#E4501B}'
-    + '#gate button{font:inherit;font-weight:700;border-radius:9px;min-height:44px;padding:0 16px;cursor:pointer;border:1px solid #cfd4de;background:#fff}#gate button.p{width:100%;background:#E4501B;border-color:#E4501B;color:#fff;margin-top:14px;font-size:16px}#gate button.p:disabled{opacity:.55;cursor:wait}'
+    + '#gate .tag{display:inline-block;background:#F4EDFB;color:#5B3785;font-weight:700;font-size:12px;border-radius:99px;padding:2px 10px;margin-bottom:10px}#gate label{display:block;font-weight:700;font-size:13px;margin-bottom:5px}'
+    + '#gate .row{display:flex;gap:8px}#gate input[type=password],#gate input[type=text]{flex:1;font:inherit;padding:10px 12px;border:1px solid #cfd4de;border-radius:9px;min-height:44px;min-width:0}#gate input:focus{outline:3px solid rgba(122,79,163,.25);border-color:#7A4FA3}'
+    + '#gate button{font:inherit;font-weight:700;border-radius:9px;min-height:44px;padding:0 16px;cursor:pointer;border:1px solid #cfd4de;background:#fff}#gate button.p{width:100%;background:#7A4FA3;border-color:#7A4FA3;color:#fff;margin-top:14px;font-size:16px}#gate button.p:disabled{opacity:.55;cursor:wait}'
     + '#gate .ck{display:flex;gap:8px;align-items:center;margin-top:12px;font-size:13px;color:#3C4557}#gate .err{color:#B3261E;font-size:13px;min-height:20px;margin-top:8px}#gate .s{font-size:12px;color:#6B7385;margin-top:14px;line-height:1.6}';
   const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
   const box = document.createElement('div'); box.id = 'gate';
