@@ -89,12 +89,38 @@
 
   const bar = (v, max, cls) => '<div class="bar ' + (cls || '') + '"><i style="width:' + Math.max(0, Math.min(100, max ? v * 100 / max : 0)) + '%"></i></div>';
   const badge = (t, k) => '<span class="badge ' + (k || '') + '">' + esc(t) + '</span>';
-  const statusKind = { '報名中': 'ok', '額滿候補': 'warn', '進行中': 'info', '尚未開放': 'gray', '報名截止': 'gray', '已結束': 'gray', '草稿': 'gray', '已下架': 'bad', '已錄取': 'ok', '待審核': 'warn', '待確認遞補': 'brand', '待機關審核': 'warn', '已退回': 'bad', '已發送': 'ok', '啟用': 'ok', '停用': 'gray', '候補': 'info', '取消': 'gray' };
+  const statusKind = { '報名中': 'ok', '額滿候補': 'warn', '進行中': 'info', '尚未開放': 'gray', '報名截止': 'gray', '已結束': 'gray', '草稿': 'gray', '已下架': 'bad', '已錄取': 'ok', '待審核': 'warn', '待確認遞補': 'brand', '待機關審核': 'warn', '已退回': 'bad', '已發送': 'ok', '啟用': 'ok', '停用': 'gray', '候補': 'info', '取消': 'gray', '未錄取': 'gray', '退班': 'bad' };
   const stBadge = s => badge(s, statusKind[s] || 'gray');
   const opts = (arr, sel, all) => (all ? '<option value="">' + esc(all) + '</option>' : '') + arr.map(a => { const v = typeof a === 'object' ? a.v : a, t = typeof a === 'object' ? a.t : a; return '<option value="' + esc(v) + '"' + (String(v) === String(sel) ? ' selected' : '') + '>' + esc(t) + '</option>'; }).join('');
   const tbd = n => '<span class="tbd" title="會議紀錄「待確認」第 ' + n + ' 項，尚未定案">待確認 #' + n + '</span>';
 
+  /* 問卷題目：前台填答與後台預覽共用；pre 為預先帶入的答案 */
+  function surveyFields(pre) {
+    pre = pre || {}; let sec = '';
+    return Core.surveyQs().map(q => {
+      const head = q.sec === sec ? '' : '<div class="sec-t">' + esc(sec = q.sec) + '</div>', n = 'q_' + q.k; const one = (type, v) => '<label><input type="' + type + '" name="' + esc(n) + '" value="' + esc(v) + '"' + (pre[q.k] === v ? ' checked' : '') + '>' + esc(v) + '</label>';
+      const body = q.type === 'text' ? '<textarea name="' + esc(n) + '" aria-label="' + esc(q.t) + '" placeholder="歡迎提供意見' + (q.req ? '' : '（選填）') + '"></textarea>' : q.type === 'scale' ? '<div class="stars">' + Core.SCALE.map(([v, t]) => '<label><input type="radio" name="' + esc(n) + '" value="' + v + '">' + t + '</label>').join('') + '</div>' : '<div class="opts">' + q.opts.map(o => one(q.type === 'multi' ? 'checkbox' : 'radio', o)).join('') + '</div>';
+      return head + '<div class="field" data-q="' + esc(q.k) + '"><label class="lbl' + (q.req ? ' req' : '') + '">' + esc(q.t) + (q.type === 'multi' ? '（可複選）' : '') + '</label>' + body + '</div>';
+    }).join('');
+  }
+
+  /* 閒置自動登出：最後操作時間存在 localStorage，同一瀏覽器的分頁共用 */
+  function idle(key, isOn, onOut) {
+    const K = 'ntpc-proto-last-' + key, now = () => Date.now(), get = () => { try { return +localStorage.getItem(K) || 0; } catch (e) { return 0; } }, set = () => { try { localStorage.setItem(K, now()); } catch (e) { /* ignore */ } }; let wrote = 0, bar = null;
+    const hide = () => { if (bar) { bar.remove(); bar = null; } };
+    const check = () => {
+      const on = isOn(); if (!on) { hide(); return; } const last = get(); if (!last) { set(); return; }
+      const mins = Core.S.settings.idleMin, left = Math.ceil(mins * 60 - (now() - last) / 1000), warn = Math.min(60, mins * 30);
+      if (left <= 0) { hide(); try { localStorage.removeItem(K); } catch (e) { /* ignore */ } closeModal(); onOut(mins); }
+      else if (left <= warn) { if (!bar) { bar = document.createElement('div'); bar.className = 'idle-bar'; bar.setAttribute('role', 'alert'); bar.innerHTML = '<span></span><button type="button" class="btn sm">繼續使用</button>'; document.body.appendChild(bar); } bar.firstChild.textContent = '您已閒置一段時間，' + left + ' 秒後將自動登出。'; }
+      else hide();
+    };
+    const touch = () => { if (now() - wrote < 1000 || !isOn()) return; const last = get(); if (last && now() - last > Core.S.settings.idleMin * 60000) { check(); return; } wrote = now(); set(); hide(); };
+    ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'].forEach(e => document.addEventListener(e, touch, { passive: true, capture: true })); setInterval(check, 1000); check();
+    return { start: () => { wrote = now(); set(); } };
+  }
+
   const mark = '<svg class="mark" viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="mg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7A4FA3"/><stop offset="1" stop-color="#B993DC"/></linearGradient></defs><circle cx="14" cy="9" r="4.2" fill="#7A4FA3"/><circle cx="34" cy="9" r="4.2" fill="#B993DC"/><path d="M5 16c10 2 14 10 19 22M14 16c8 4 11 11 14 22M43 16c-10 2-14 10-19 22M34 16c-8 4-11 11-14 22" stroke="url(#mg)" stroke-width="4.5" stroke-linecap="round" fill="none"/><circle cx="24" cy="30" r="3" fill="#7A4FA3"/></svg>';
 
-  window.UI = { esc, $, $$, toast, openModal, closeModal, confirmBox, xlsx, buildXlsx, title, shot: () => shotOn, qr, bar, badge, stBadge, opts, tbd, mark };
+  window.UI = { surveyFields, idle, esc, $, $$, toast, openModal, closeModal, confirmBox, xlsx, buildXlsx, title, shot: () => shotOn, qr, bar, badge, stBadge, opts, tbd, mark };
 })();

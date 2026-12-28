@@ -1,8 +1,8 @@
 /* 共用資料與規則（前台、後台共用同一份示範資料，存在瀏覽器 localStorage） */
 (function () {
   'use strict';
-  const KEY = 'ntpc-proto-v2';
-  try { localStorage.removeItem('ntpc-proto-v1'); } catch (e) { /* 舊版示範資料，格式不同 */ }
+  const KEY = 'ntpc-proto-v3';
+  try { ['ntpc-proto-v1', 'ntpc-proto-v2'].forEach(k => localStorage.removeItem(k)); } catch (e) { /* 舊版示範資料，格式不同 */ }
   const TODAY = '2027-04-21'; // 示範日期（週三）
   const DISTRICTS = ['板橋','三重','中和','永和','新莊','新店','土城','蘆洲','汐止','樹林','淡水','鶯歌','三峽','瑞芳','五股','泰山','林口','深坑','石碇','坪林','三芝','石門','八里','平溪','雙溪','貢寮','金山','萬里','烏來'];
   const CATS = ['有氧律動','肌力訓練','跑步健走','球類運動','瑜珈伸展','舞蹈','銀髮活力','親子運動'];
@@ -90,8 +90,8 @@
     const gM = ['志明','建宏','家豪','俊傑','宗翰','文彬','國華','明德','柏翰','信宏','永昌','進財'];
     const letters = 'ABCDEFHJKLMNPQRSTUVXYZ';
     const members = [{ id:'M001', name:'陳美玲', gender:'F', birth:'1978-05-14', idno:makeId('A','F','2345678'), phone:'0900123456', email:'demo.member@example.com', district:'板橋', prefs:['有氧律動','肌力訓練'], regAt:'2027-03-02', pw:'Demo1234', idType:'身分證字號', consent:{ ver:PRIVACY_VER, at:'2027-03-02 09:18' } }];
-    for (let i = 2; i <= 91; i++) {
-      const senior = i > 61;
+    for (let i = 2; i <= 230; i++) {
+      const senior = (i > 61 && i <= 91) || i > 190;
       const g = r() < (senior ? 0.62 : 0.72) ? 'F' : 'M';
       const y = senior ? 1938 + pickI(23) : 1963 + pickI(40);
       const birth = y + '-' + String(1 + pickI(12)).padStart(2, '0') + '-' + String(1 + pickI(28)).padStart(2, '0');
@@ -99,14 +99,15 @@
       members.push({ id:'M' + String(i).padStart(3, '0'), name: sur[pickI(sur.length)] + (g === 'F' ? gF : gM)[pickI(g === 'F' ? gF.length : gM.length)], gender:g, birth, idno:makeId(letters[pickI(letters.length)], g, serial), phone:'0900' + String(100000 + pickI(899999)), email:'user' + i + '@example.com', district:DISTRICTS[pickI(DISTRICTS.length)], prefs:[], regAt:'2027-03-0' + (1 + pickI(9)), pw:'Demo1234', idType:'身分證字號', consent:{ ver:PRIVACY_VER, at:'2027-03-0' + (1 + i % 9) + ' 1' + (i % 10) + ':05' } });
     }
     { const f = members[8]; f.name = '阮氏梅'; f.gender = 'F'; f.idType = '居留證統一證號'; f.idno = makeArc('F', 'F', '0012345'); }
-    const courses = SPEC.map(s => Object.assign({ wcap: 10, review: false, prio: 0, fee: 0, prepost: true, pub: 'on', over: {}, desc: '', year: 116, confirmHrs: 24, expire: 'next', ret: '', waitEnd: addDays(s.start, -1) + 'T17:00' }, s, { desc: descOf(s), kind: s.ns > 1 ? '帶狀課程' : '單堂活動', limit: s.ns > 1, log: seedCourseLog(s) }));
-    const enr = []; let eid = 1;
+    const courses = SPEC.map(s => Object.assign({ wcap: 10, review: false, prio: 0, fee: 0, prepost: true, pub: 'on', over: {}, desc: '', year: 116, confirmHrs: 24, expire: 'next', ret: '', waitEnd: addDays(s.start, -1) + 'T17:00', cancelEnd: addDays(s.start, -3) + 'T17:00' }, s, { desc: descOf(s), kind: s.ns > 1 ? '帶狀課程' : '單堂活動', limit: s.ns > 1, log: seedCourseLog(s) }));
+    const enr = []; let eid = 1; const nLong = {}; // 示範資料也遵守每人每年最多 2 班
     courses.forEach((c, ci) => {
-      const poolM = members.filter(m => (c.pool === 'B' ? ageAt(m.birth, TODAY) >= 65 : ageAt(m.birth, TODAY) < 65) && (!c.fem || m.gender === 'F') && m.id !== 'M001');
+      const poolM = members.filter(m => (c.pool === 'B' ? ageAt(m.birth, TODAY) >= 65 : ageAt(m.birth, TODAY) < 65) && (!c.fem || m.gender === 'F') && m.id !== 'M001' && (!c.limit || (nLong[m.id] || 0) < 2));
       const total = (c.n || 0) + (c.p || 0) + (c.w || 0) + (c.c || 0);
       const list = []; for (let k = 0; k < total; k++) list.push(poolM[(ci * 7 + k) % poolM.length]);
       const seen = new Set(); const uniq = []; list.forEach(m => { if (!seen.has(m.id)) { seen.add(m.id); uniq.push(m); } });
       if (c.id === 'C01') { const i = uniq.findIndex(m => m.id === 'M001'); if (i < 0) uniq.unshift(members[0]); }
+      if (c.limit) uniq.slice(0, total).forEach(m => { nLong[m.id] = (nLong[m.id] || 0) + 1; });
       let idx = 0;
       const push = (st, count) => { for (let k = 0; k < count && idx < uniq.length; k++, idx++) {
         const w = st === '候補'; enr.push({ id:'E' + String(eid++).padStart(4, '0'), courseId:c.id, memberId:uniq[idx].id, status:st, q: w ? k + 1 : 0, why:'', at: addDays(c.ro, w ? 11 + k : idx % 10) + ' ' + String(8 + (idx % 10)).padStart(2, '0') + ':' + String((idx * 7) % 60).padStart(2, '0'), prio:'一般', note:'', remark:'' }); } };
@@ -137,6 +138,9 @@
     // 今日第 6 堂：已有部分學員先簽到
     const todayN = sessionsOf(courses[0]).find(x => x.date === TODAY).n;
     enr.filter(e => e.courseId === 'C01' && e.status === '已錄取' && e.memberId !== 'M001').slice(0, 9).forEach(e => { att.C01[todayN][e.memberId] = { s:'P', in:'18:5' + (r() * 9 | 0), out:null, via:'QR' }; });
+
+    // 退班示範：C02 一位學員上課 3 次後退班，名額由候補遞補規則處理
+    { const e = enr.find(x => x.courseId === 'C02' && x.status === '取消'); e.status = '退班'; e.why = '個人因素，自行提出'; e.dropAt = '2027-04-15 11:20'; e.at = '2027-03-02 09:12'; [[1, 'P'], [2, 'P'], [4, 'A']].forEach(([n, v]) => { att.C02[n][e.memberId] = v === 'P' ? { s:'P', in:'19:26', out:'21:02', via:'QR' } : { s:'A' }; }); }
 
     // 補登更正示範
     { const e = enr.filter(x => x.courseId === 'C01' && x.status === '已錄取')[3]; att.C01[4][e.memberId] = { s:'P', in:'19:00', out:'20:30', via:'紙本補登', hist:[{ at:'2027-04-15 10:12', by:'黃小姐', role:'課程廠商', from:'缺席', to:'出席', reason:'現場收訊不佳，依紙本簽到表補登', file:'0414_紙本簽到表.jpg' }] }; }
@@ -189,21 +193,21 @@
     });
 
     return {
-      v: 2, me: null, members, courses, enr, att, fit, surveys, eidSeq: eid, fidSeq: fid, sidSeq: surveys.length,
-      waitlog, messages: seedMessages(enr), logs: seedLogs(), accounts: seedAccounts(), perms: seedPerms(), vendors: VENDORS0.map(v => Object.assign({}, v)), help: [{ id:'H1', at:'2027-04-20 15:32', name:'林○華', contact:'help.demo@example.com', type:'證號格式無法通過', text:'舊式居留證號碼無法註冊，請協助。', st:'待處理' }],
-      settings: { courseApproval: true, confirmHrs: 24, expire: 'next', qrBefore: 30, qrAfter: 30, qrRefresh: 30 },
+      v: 3, me: null, loginFail: {}, faqs: seedFaqs(), menus: seedMenus(), surveyForm: seedSurveyForm(), members, courses, enr, att, fit, surveys, eidSeq: eid, fidSeq: fid, sidSeq: surveys.length,
+      waitlog, messages: seedMessages(enr, members), logs: seedLogs(), accounts: seedAccounts(), perms: seedPerms(), vendors: VENDORS0.map(v => Object.assign({}, v)), help: [{ id:'H1', at:'2027-04-20 15:32', name:'林○華', contact:'help.demo@example.com', type:'證號格式無法通過', text:'舊式居留證號碼無法註冊，請協助。', st:'待處理' }],
+      settings: { courseApproval: true, confirmHrs: 24, expire: 'next', qrBefore: 30, qrAfter: 30, qrRefresh: 30, cancelDays: 3, countReject: false, countCancel: false, countDrop: false, smsQuota: 2000, smsPrice: 1, smsAlert: 200, smsSeg1: 70, smsSegN: 67, loginMax: 5, lockMin: 15, idleMin: 30 },
       news: seedNews(), banners: seedBanners(), newsV: 2,
-      smsBalance: 2975, reward: { attend:60, survey:true, improve:10 }, exports: []
+      reward: { attend:60, survey:true, improve:10 }, exports: []
     };
   }
 
   /* 角色權限：V 查閱、M 修改、E 匯出、A 核准 */
   const ROLES = { SUPER: '系統管理員', BUREAU: '局端承辦人', VENDOR: '課程廠商', CHECK: '點名人員' };
-  const FUNCS = [['dashboard', '儀表板', 'V'], ['courses', '課程管理', 'VMA'], ['sessions', '場次、簽到與出缺席', 'VME'], ['roster', '報名名單與審核', 'VMEA'], ['fitness', '體適能匯入與彙整', 'VME'], ['reports', '成果與結案報表', 'VE'], ['survey', '滿意度統計', 'VE'], ['rewards', '獎勵名單', 'VE'], ['content', '首頁 Banner 與最新消息', 'VM'], ['notices', '通知', 'VMA'], ['accounts', '帳號管理', 'VM'], ['perms', '權限表', 'VM'], ['logs', '操作日誌', 'VE'], ['settings', '系統設定', 'VM']];
+  const FUNCS = [['dashboard', '儀表板', 'V'], ['courses', '課程管理', 'VMA'], ['sessions', '場次、簽到與出缺席', 'VME'], ['roster', '報名名單與審核', 'VMEA'], ['fitness', '體適能匯入與彙整', 'VME'], ['reports', '成果與結案報表', 'VE'], ['survey', '滿意度統計', 'VE'], ['surveyform', '問卷設計', 'VM'], ['rewards', '獎勵名單', 'VE'], ['content', '前台內容（Banner、消息、選單、問答）', 'VM'], ['notices', '通知', 'VMA'], ['accounts', '帳號管理', 'VM'], ['perms', '權限表', 'VM'], ['logs', '操作日誌', 'VE'], ['settings', '系統設定', 'VM']];
   const seedPerms = () => ({
     SUPER: Object.fromEntries(FUNCS.map(f => [f[0], f[2]])),
     BUREAU: Object.assign(Object.fromEntries(FUNCS.map(f => [f[0], f[2]])), { accounts: 'V', perms: 'V' }),
-    VENDOR: { dashboard:'V', courses:'VM', sessions:'VME', roster:'VMEA', fitness:'VME', reports:'VE', survey:'VE', rewards:'V', content:'', notices:'VM', accounts:'', perms:'', logs:'', settings:'' },
+    VENDOR: { dashboard:'V', courses:'VM', sessions:'VME', roster:'VMEA', fitness:'VME', reports:'VE', survey:'VE', surveyform:'', rewards:'V', content:'', notices:'VM', accounts:'', perms:'', logs:'', settings:'' },
     CHECK: Object.assign(Object.fromEntries(FUNCS.map(f => [f[0], ''])), { sessions: 'VM' })
   });
   const seedAccounts = () => [
@@ -220,7 +224,7 @@
     if (s.id === 'C02') L.push(['2027-04-14 16:05', '名額：20 → 25'], ['2027-04-08 13:10', '第 3 堂停課：天候不佳（颱風／豪雨）']);
     return L.map(([at, what, b]) => ({ at, by: b ? '王承辦' : v, role: b ? '局端承辦人' : '課程廠商', what })).sort((a, b) => a.at.localeCompare(b.at));
   }
-  function seedMessages(enr) {
+  function seedMessages(enr, members) {
     const ids = cid => enr.filter(e => e.courseId === cid && ['已錄取', '候補'].includes(e.status)).map(e => e.memberId); const c2 = ids('C02');
     return [
       { id:'N8', st:'已發送', auto:true, at:'2027-04-21 08:41', sentAt:'2027-04-21 08:41', title:'【候補遞補】飛盤體驗工作坊有名額，請確認是否參加', body:'您候補的「飛盤體驗工作坊（單堂）」已有名額。請於 2027-04-22 08:41 前至「會員中心 → 我的課表」確認參加或放棄；逾期將通知下一順位。', channels:['Email','簡訊'], audience:{ type:'member', memberId:'M001' }, by:'系統', sms:2, to:['M001'], fail:[] },
@@ -228,7 +232,9 @@
       { id:'N6', st:'草稿', at:'2027-04-20 17:22', title:'【提醒】請攜帶瑜珈墊', body:'開課當天請自備瑜珈墊與飲水。', channels:['Email'], audience:{ type:'course', courseId:'C04' }, by:'動感策略行銷公司', owner:'V2', sms:0 },
       { id:'N5', st:'已退回', at:'2027-04-19 11:03', title:'【提醒】女力慢跑班集合地點', body:'請大家準時集合。', channels:['簡訊'], audience:{ type:'course', courseId:'C08' }, by:'里仁運動學院', owner:'V4', sms:28, reason:'請補上集合時間與確切地點後再送審。', reviewer:'王承辦', reviewAt:'2027-04-19 15:20' },
       { id:'N1', st:'已發送', at:'2027-04-14 15:40', sentAt:'2027-04-14 16:20', title:'【課程異動】戶外團跑班 4/16 改為室內場地', body:'因天氣預報有雨，4/16（五）戶外團跑班改至林口 ○○里活動中心室內上課，時間不變。', channels:['Email','簡訊'], audience:{ type:'course', courseId:'C02' }, by:'飛躍運動企業社', owner:'V1', sms:c2.length, reviewer:'王承辦', reviewAt:'2027-04-14 16:20', to:c2, fail:[{ mid:c2[4], ch:'Email', err:'信箱不存在，退信' }, { mid:c2[11], ch:'簡訊', err:'門號無法接收' }] },
-      { id:'N2', st:'已發送', at:'2027-03-28 09:30', sentAt:'2027-03-28 10:05', title:'【開課通知】116 年運動課程 4/1 起陸續開課', body:'提醒您：開課前請確認個人資料中的手機與 Email 正確，並攜帶水壺與毛巾。上課時請以手機掃描現場 QR Code 簽到、簽退。', channels:['Email'], audience:{ type:'all' }, by:'局端承辦人', owner:'', sms:0, reviewer:'王承辦', reviewAt:'2027-03-28 10:05', to:ids('C01').concat(ids('C03')), fail:[] }
+      { id:'N4', st:'已發送', at:'2027-04-01 10:10', sentAt:'2027-04-01 11:30', title:'【上課提醒】MV 舞蹈班 4/3 開課', body:'MV 舞蹈班將於 4/3（六）10:00 在泰山區 ○○里禮堂開課，請提早 10 分鐘到場簽到。', channels:['簡訊'], audience:{ type:'course', courseId:'C03' }, by:'動感策略行銷公司', owner:'V2', sms:ids('C03').length, reviewer:'王承辦', reviewAt:'2027-04-01 11:30', to:ids('C03'), fail:[] },
+      { id:'N3', st:'已發送', at:'2027-03-31 10:20', sentAt:'2027-03-31 14:00', title:'【上課提醒】肌力有氧班 4/2 開課', body:'肌力有氧班將於 4/2（五）19:00 在板橋區 ○○里活動中心開課，請提早 10 分鐘到場簽到。', channels:['簡訊'], audience:{ type:'course', courseId:'C01' }, by:'飛躍運動企業社', owner:'V1', sms:ids('C01').length, reviewer:'王承辦', reviewAt:'2027-03-31 14:00', to:ids('C01'), fail:[] },
+      { id:'N2', st:'已發送', at:'2027-03-28 09:30', sentAt:'2027-03-28 10:05', title:'【開課通知】116 年運動課程 4/1 起陸續開課', body:'提醒您：開課前請確認個人資料中的手機與 Email 正確，並攜帶水壺與毛巾。上課時請以手機掃描現場 QR Code 簽到、簽退。', channels:['Email'], audience:{ type:'all' }, by:'局端承辦人', owner:'', sms:0, reviewer:'王承辦', reviewAt:'2027-03-28 10:05', to:members.map(m => m.id), fail:[] }
     ];
   }
   function seedLogs() {
@@ -249,8 +255,43 @@
     return R.map((x, i) => ({ id:'L' + (R.length - i), at:x[0], op:x[1], role:x[2], item:x[3], target:x[4], before:x[5], after:x[6], result:x[7] }));
   }
 
+
+  /* ---------- 常見問題、選單、問卷（後台可維護） ---------- */
+  const FAQ_CATS = ['會員與登入', '報名與候補', '上課與簽到', '體適能與獎勵'];
+  function seedFaqs() {
+    return [
+      ['會員與登入', '一定要新北市民才能註冊嗎？', '不用。全民皆可註冊與報名，不限新北市民或戶籍，居住行政區可選「外縣市」。'],
+      ['會員與登入', '沒有身分證字號，可以註冊嗎？', '可以。註冊時選擇「居留證統一證號」，新式與舊式號碼都能使用。'],
+      ['會員與登入', '收不到驗證信怎麼辦？', '請先查看垃圾郵件匣，並確認 Email 是否正確。仍收不到時，可在註冊頁點選「申請人工協助」。'],
+      ['會員與登入', '忘記密碼怎麼辦？', '在登入頁點選「忘記密碼」，系統會將驗證碼寄到您註冊的 Email，驗證後即可重設。'],
+      ['報名與候補', '一個人可以報名幾班？', '帶狀課程（如 24 堂）每人每年最多 2 班，以班為單位；單堂活動不受此限。'],
+      ['報名與候補', '額滿了還可以報名嗎？', '可以加入候補。有名額時，系統會依順位以 Email 與簡訊通知您，請在期限內到會員中心按「確認參加」；逾期會通知下一順位。'],
+      ['報名與候補', '如何取消報名？', '請在取消期限前，到「會員中心 → 我的課表」取消。各課程的取消期限列在課程頁；超過期限請洽課程廠商辦理退班。'],
+      ['上課與簽到', '上課如何簽到？', '登入後到「會員中心 → 簽到簽退」，掃描教室現場的 QR Code。上課與下課各掃一次。'],
+      ['上課與簽到', '沒有手機可以簽到嗎？', '可以。請在現場的紙本簽到表簽名，由老師於後台補登。'],
+      ['上課與簽到', '遇到颱風或大雨，課程會停課嗎？', '停課或改期會以 Email 或簡訊通知，並同步公告於最新消息。'],
+      ['體適能與獎勵', '在哪裡看體適能檢測結果？', '課程廠商匯入後，您可在「會員中心 → 我的體適能」查看歷次結果與前後測比較。'],
+      ['體適能與獎勵', '達成目標會有獎勵嗎？', '符合條件者由體育局彙整名單後發放，獎勵內容與條件以體育局公告為準。']
+    ].map((x, i) => ({ id: 'Q' + (i + 1), cat: x[0], q: x[1], a: x[2], order: i + 1, on: true }));
+  }
+  const seedMenus = () => [['首頁', '#/'], ['找課程', '#/courses'], ['最新消息', '#/news'], ['常見問題', '#/faq']].map((x, i) => ({ id: 'MN' + (i + 1), name: x[0], link: x[1], blank: false, on: true, order: i + 1 }));
+  const QSEC = ['基本資料', '活動滿意度', '回饋與建議'];
+  const QTYPE = { single: '單選', multi: '多選', scale: '量表', text: '開放式意見' };
+  const SCALE = [[5, '非常滿意'], [4, '滿意'], [3, '尚可'], [2, '不滿意'], [1, '非常不滿意']];
+  function seedSurveyForm() {
+    const b = '基本資料', q = [
+      ['gender', b, 'single', '性別', ['男', '女', '不願透漏']], ['age', b, 'single', '年齡', ['12歲以下', '13-22歲', '23-64歲', '65歲以上']],
+      ['ident', b, 'multi', '您的身分', ['一般身分者', '原住民族籍', '新住民', '上班族', '家管/退休人員', '其他']], ['first', b, 'single', '第一次參加本活動嗎？', ['是', '不是']],
+      ['other', b, 'single', '今年還有參加其他運動 i 台灣活動或課程嗎？', ['有', '沒有']], ['channel', b, 'multi', '如何得知本活動', ['新北運動聚點FB', '新北體育局LINE', '運動i臺灣網頁', '主辦單位FB或官網', '親友介紹', '活動傳單、海報、電子看板', '其他']],
+      ['freq', b, 'single', '平時參與運動課程的頻率', ['每週有固定參與', '偶爾有', '以前沒有運動習慣，因為本活動才開始嘗試']], ['conv', b, 'single', '活動地點是否便利（位於居住社區附近）', ['便利', '不便利']],
+      ['aware', b, 'single', '透過本活動，是否增加您對居住社區或鄰里運動資源的認識？', ['有', '沒有']], ['will', b, 'single', '參加此活動對增加運動意願或養成運動習慣是否有幫助？', ['有', '沒有']]
+    ].concat(['活動宣傳', '活動時間', '活動內容', '活動師資', '活動場地'].map(k => [k, '活動滿意度', 'scale', k, []]), [['text', '回饋與建議', 'text', '對本活動的回饋與建議', []]]);
+    return { at: '2027-02-26 14:20', by: '王承辦', qs: q.map((x, i) => ({ id: 'SQ' + (i + 1), k: x[0], sec: x[1], type: x[2], t: x[3], opts: x[4], req: x[2] === 'scale', on: true, order: i + 1 })) };
+  }
+
+  const NEWS_TYPES = ['單一頁面', '資料夾', '連結', '單一相簿', '多則相簿', '單一連結下載'];
   const NEWS_TAGS = { '置頂': '#7A4FA3', '重要': '#B7791F', '活動': '#C2417C', '須知': '#0F7B55', '公告': '#1752C7' };
-  const poster = (t, c1, c2) => 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="800" height="360" viewBox="0 0 800 360"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="' + c1 + '"/><stop offset="1" stop-color="' + c2 + '"/></linearGradient></defs><rect width="800" height="360" fill="url(#g)"/><text x="48" y="190" font-size="44" font-weight="700" fill="#fff" font-family="Microsoft JhengHei,sans-serif">' + t + '</text><text x="48" y="240" font-size="22" fill="#fff" opacity=".85" font-family="Microsoft JhengHei,sans-serif">（示範圖片）</text></svg>');
+  const poster = (t, c1, c2) => 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="800" height="360" viewBox="0 0 800 360"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="' + c1 + '"/><stop offset="1" stop-color="' + c2 + '"/></linearGradient></defs><rect width="800" height="360" fill="url(#g)"/><text x="48" y="190" font-size="44" font-weight="700" fill="#fff" font-family="Microsoft JhengHei,sans-serif">' + t + '</text><text x="48" y="240" font-size="22" fill="#fff" opacity=".85" font-family="Microsoft JhengHei,sans-serif">新北市政府體育局</text></svg>');
   function seedNews() {
     return [
       { id:'W5', at:'2027-03-01', tag:'置頂', title:'【公告】116 年度運動課程報名說明（請務必閱讀）', body:'歡迎報名 116 年度新北市常態運動課程！\n\n一、全民皆可報名，不限新北市民或戶籍，課程免費。\n二、帶狀課程（如 24 堂），每人每年最多報名 2 班（以班為單位）；單堂活動不受此限。\n三、上課請以手機掃描現場 QR Code 簽到、簽退。\n四、課程如有改期、停課，將以 Email 或簡訊通知。\n\n詳細內容請見附件。', imgs:[poster('116 年度運動課程報名說明', '#7A4FA3', '#B993DC')], files:[{ name:'116年度課程報名說明.pdf', size:'312 KB' }, { name:'報名流程圖.png', size:'180 KB' }] },
@@ -260,6 +301,11 @@
       { id:'W3', at:'2027-03-20', tag:'須知', title:'【須知】簽到簽退與請假方式', body:'上課請以手機掃描現場 QR Code 簽到、簽退；無手機者可由老師以紙本簽到表補登。', imgs:[], files:[] },
       { id:'W2', at:'2027-03-10', tag:'須知', title:'【須知】帶狀課程報名限制說明', body:'帶狀課程（如 24 堂）每人每年最多報名 2 班（以班為單位），單堂活動不受此限。', imgs:[], files:[] },
       { id:'W1', at:'2027-03-01', tag:'公告', title:'【公告】116 年度運動課程 3/1 起開放報名', body:'本年度課程由多家運動課程廠商規劃執行，全民皆可報名，不限新北市民。', imgs:[], files:[] },
+      { id:'W9', type:'資料夾', at:'2027-03-15', tag:'公告', title:'【下載】課程常用表單與文件', body:'以下文件可依需要個別下載。', files:[{ name:'紙本簽到表範本.pdf', size:'96 KB' }, { name:'體適能檢測說明.pdf', size:'420 KB' }, { name:'滿意度問卷（紙本版）.pdf', size:'158 KB' }] },
+      { id:'W10', type:'連結', at:'2027-03-14', tag:'公告', title:'【連結】新北市政府體育局網站', body:'', url:'https://www.sports.ntpc.gov.tw/' },
+      { id:'W11', type:'單一相簿', at:'2027-03-13', tag:'活動', title:'【相簿】銀髮平衡訓練開課日花絮', body:'3 月 4 日開課日的現場記錄。', imgs:[poster('暖身伸展', '#7A4FA3', '#B993DC'), poster('平衡練習', '#0F7B55', '#2BB58A'), poster('分組示範', '#1752C7', '#3B74E8'), poster('學員合影', '#A83E78', '#E08BB4')] },
+      { id:'W12', type:'多則相簿', at:'2027-03-12', tag:'活動', title:'【相簿】115 年運動課程活動集錦', body:'依主題瀏覽去年的課程活動。', albums:[{ name:'戶外課程', imgs:[poster('河濱慢跑', '#0F7B55', '#2BB58A'), poster('晨間健走', '#1752C7', '#3B74E8')] }, { name:'室內課程', imgs:[poster('核心肌力', '#7A4FA3', '#B993DC'), poster('瑜珈伸展', '#A83E78', '#E08BB4'), poster('舞蹈課', '#2A2040', '#7A4FA3')] }, { name:'主題活動日', imgs:[poster('全民運動趣', '#1752C7', '#3B74E8')] }] },
+      { id:'W13', type:'單一連結下載', at:'2027-03-11', tag:'公告', title:'【下載】116 年度課程總表', body:'', files:[{ name:'116年度課程總表.pdf', size:'540 KB' }] },
       { id:'W8', at:'2027-02-20', tag:'公告', title:'【公告】課程廠商教育訓練時程', body:'各課程廠商請於 2 月底前完成教育訓練並上架課程。', imgs:[], files:[] }
     ];
   }
@@ -274,7 +320,7 @@
   /* ---------- 狀態 ---------- */
   const S = {};
   const syncVendors = () => VENDORS.splice(0, VENDORS.length, ...S.vendors);
-  const read = () => { try { const o = JSON.parse(localStorage.getItem(KEY) || 'null'); return o && o.v === 2 ? o : null; } catch (e) { return null; } };
+  const read = () => { try { const o = JSON.parse(localStorage.getItem(KEY) || 'null'); return o && o.v === 3 ? o : null; } catch (e) { return null; } };
   const load = () => { const o = read() || seedState(); Object.keys(S).forEach(k => delete S[k]); Object.assign(S, o); syncVendors(); };
   // 前台、後台同時開啟時，另一個分頁的異動即時同步
   window.addEventListener('storage', e => { if (e.key === KEY && e.newValue) { load(); window.dispatchEvent(new Event('core-sync')); } });
@@ -311,7 +357,11 @@
   const views = () => S.courses.map(view);
 
   /* ---------- 報名規則 ---------- */
-  const longCount = (mid, year, exceptCid) => S.enr.filter(e => e.memberId === mid && ACTIVE.includes(e.status) && e.courseId !== exceptCid && (c => c && c.limit && c.start.slice(0, 4) === year)(courseOf(e.courseId))).length;
+  // 未錄取、取消、退班是否計入每年 2 班，由系統設定決定；同一班只算一次
+  const countSts = () => ACTIVE.concat(S.settings.countReject ? ['未錄取'] : [], S.settings.countCancel ? ['取消'] : [], S.settings.countDrop ? ['退班'] : []);
+  const longCount = (mid, year, exceptCid) => { const K = countSts(); return new Set(S.enr.filter(e => e.memberId === mid && K.includes(e.status) && e.courseId !== exceptCid && (c => c && c.limit && c.start.slice(0, 4) === year)(courseOf(e.courseId))).map(e => e.courseId)).size; };
+  // 取消期限：候補中可隨時退出，其餘過了期限前台不可自行取消
+  const canCancel = e => { const c = courseOf(e.courseId); return e.status === '候補' || (['已錄取', '待審核'].includes(e.status) && (!c.cancelEnd || nowStr() <= c.cancelEnd.replace('T', ' '))); };
   function canEnroll(mid, cid) {
     const c = courseOf(cid), v = view(c);
     const mine = S.enr.find(e => e.memberId === mid && e.courseId === cid && ACTIVE.includes(e.status));
@@ -338,12 +388,35 @@
   function courseLog(c, what) { const a = actor(); c.log = c.log || []; c.log.push({ at: nowStr(), by: a.op, role: a.role, what }); }
 
   /* ---------- 通知：草稿 → 待審核 → 已發送／已退回；系統自動通知不需審核 ---------- */
-  const smsPer = m => Math.max(1, Math.ceil((m.title.length + m.body.length) / 70));
+
+  /* ---------- 簡訊額度：已用量由發送紀錄加總，兩邊一定對得起來 ---------- */
+  const smsParts = n => n <= S.settings.smsSeg1 ? 1 : Math.ceil(n / S.settings.smsSegN);
+  const smsPer = m => smsParts((m.title + m.body).length);
+  const smsUsed = () => S.messages.filter(m => m.st === '已發送').reduce((a, m) => a + (m.sms || 0), 0);
+  const smsLeft = () => S.settings.smsQuota - smsUsed();
+  const byOrder = L => L.slice().sort((a, b) => a.order - b.order);
+  const menus = () => byOrder(S.menus.filter(m => m.on));
+  const surveyQs = all => S.surveyForm.qs.filter(q => all || q.on).sort((a, b) => QSEC.indexOf(a.sec) - QSEC.indexOf(b.sec) || a.order - b.order);
+  const ansOf = (s, q) => q.type === 'scale' ? (s.rate || {})[q.k] : s[q.k];
+  const answered = q => S.surveys.some(s => { const v = ansOf(s, q); return Array.isArray(v) ? v.length : v; });
+
+  /* ---------- 登入安全：連續失敗暫時鎖定（前台、後台共用規則） ---------- */
+  const locked = key => { const f = S.loginFail[key]; if (!f || !f.until) return 0; const ms = f.until - Date.now(); if (ms <= 0) { delete S.loginFail[key]; save(); return 0; } return Math.ceil(ms / 60000); };
+  function loginFail(key, who) {
+    const f = S.loginFail[key] = S.loginFail[key] || { n: 0 }; f.n++; const max = S.settings.loginMax; f.at = nowStr();
+    if (f.n >= max) { f.until = Date.now() + S.settings.lockMin * 60000; log('登入鎖定', who, '連續失敗 ' + f.n + ' 次', '鎖定 ' + S.settings.lockMin + ' 分鐘', '成功', { op: '系統', role: '系統' }); }
+    save(); return max - f.n;
+  }
+  const loginOk = key => { delete S.loginFail[key]; save(); };
+  const failText = left => left > 0 ? '帳號或密碼錯誤，再錯 ' + left + ' 次將暫時鎖定。' : lockText(S.settings.lockMin);
+  const lockText = min => '連續登入失敗，此帳號已暫時鎖定，請於 ' + min + ' 分鐘後再試。';
   function newMessage(m) { const o = Object.assign({ id: 'N' + Date.now() + '_' + S.messages.length, st: '草稿', at: nowStr(), channels: ['Email'], sms: 0, by: actor().op, owner: '' }, m); S.messages.unshift(o); save(); return o; }
   function sendMessage(m) {
     m.to = m.audience.type === 'vendor' ? [m.audience.vendorId] : audienceIds(m.audience); m.fail = [];
+    // 額度用完時，系統自動通知改以 Email 發送，不中斷必要通知
+    if (m.auto && m.channels.includes('簡訊') && m.to.length * smsPer(m) > smsLeft()) { m.channels = m.channels.filter(c => c !== '簡訊'); m.noSms = true; }
     m.to.forEach(id => m.channels.forEach(ch => { if (id === 'M001' || m.audience.type === 'vendor') return; let h = 7; for (const x of id + ch) h = (h * 31 + x.charCodeAt(0)) % 997; if (h < 28) m.fail.push({ mid: id, ch, err: ch === 'Email' ? '信箱不存在，退信' : '門號無法接收' }); }));
-    m.sms = m.channels.includes('簡訊') ? m.to.length * smsPer(m) : 0; S.smsBalance = Math.max(0, S.smsBalance - m.sms); m.st = '已發送'; m.sentAt = nowStr(); save(); return m;
+    m.sms = m.channels.includes('簡訊') ? m.to.length * smsPer(m) : 0; m.st = '已發送'; m.sentAt = nowStr(); save(); return m;
   }
   const autoMessage = m => sendMessage(newMessage(Object.assign({ auto: true, by: '系統' }, m)));
 
@@ -380,8 +453,9 @@
     const e = S.enr.find(x => x.id === id); if (!e || e.status === st) return null; const was = e.status, c = courseOf(e.courseId);
     if (st === '待確認遞補') { if (!e.q) e.q = nextQ(c.id); offer(e); save(); return { e, promoted: null }; }
     if (was === '待確認遞補') { const w = S.waitlog.slice().reverse().find(x => x.enrId === id && !x.result); if (w) { w.result = st === '已錄取' ? '後台改為錄取' : '後台改為' + st; w.resAt = nowStr(); } }
+    if (st === '退班') e.dropAt = nowStr(); else delete e.dropAt;
     e.status = st; e.why = why || ''; if (st === '候補') e.q = nextQ(c.id);
-    log('報名狀態變更', c.id + ' ' + c.name + '／' + maskName(memberOf(e.memberId).name), was, st);
+    log('報名狀態變更', c.id + ' ' + c.name + '／' + maskName(memberOf(e.memberId).name), was, st + (why ? '（' + why + '）' : ''));
     const promoted = OCC.includes(was) && !OCC.includes(st) ? offerNext(c.id) : null;
     save(); return { e, promoted };
   }
@@ -392,6 +466,10 @@
   /* ---------- 出席 ---------- */
   const attRec = (cid, n, mid) => (((S.att[cid] || {})[n]) || {})[mid];
   function setAtt(cid, n, mid, rec) { S.att[cid] = S.att[cid] || {}; S.att[cid][n] = S.att[cid][n] || {}; if (rec) S.att[cid][n][mid] = rec; else delete S.att[cid][n][mid]; save(); }
+  // 應出席名單：已錄取，加上在該日之後才退班的學員（退班前的紀錄保留）
+  const takers = cid => { const E = enrOf(cid, ['已錄取', '退班']), on = new Set(E.filter(e => e.status === '已錄取').map(e => e.memberId)); return E.filter(e => e.status === '已錄取' || !on.has(e.memberId)); };
+  const due = (e, date) => e.status === '已錄取' || (e.dropAt || '').slice(0, 10) > date;
+  const rosterAt = (cid, date) => takers(cid).filter(e => due(e, date));
   const ATT = { P: '出席', A: '缺席', L: '請假' };
   // 補登／更正：保留原紀錄、更正內容、操作人與時間
   function fixAtt(cid, n, mid, st, reason, file) {
@@ -400,12 +478,12 @@
     setAtt(cid, n, mid, Object.assign(st ? { s: st, via: '紙本補登' } : { via: '紙本補登' }, st === 'P' ? { in: ses.t0, out: ses.t1 } : {}, { hist }));
     log('出席補登', c.id + ' ' + c.name + ' 第 ' + n + ' 堂／' + maskName(memberOf(mid).name), from, to + '（' + reason + '）'); return true;
   }
-  const attCount = (cid, n) => { const o = { P: 0, A: 0, L: 0, N: 0 }; enrOf(cid, ['已錄取']).forEach(e => { const x = (attRec(cid, n, e.memberId) || {}).s; o[x || 'N']++; }); return o; };
+  const attCount = (cid, n) => { const o = { P: 0, A: 0, L: 0, N: 0 }; rosterAt(cid, sessionsOf(courseOf(cid))[n - 1].date).forEach(e => { const x = (attRec(cid, n, e.memberId) || {}).s; o[x || 'N']++; }); return o; };
   const heldSessions = c => sessionsOf(c).filter(s => !s.cancelled && s.date < TODAY);
   function memberRate(cid, mid) { const c = courseOf(cid); const hs = heldSessions(c); if (!hs.length) return null; const p = hs.filter(s => (attRec(cid, s.n, mid) || {}).s === 'P').length; return { p, total: hs.length, rate: pct(p, hs.length) }; }
   function courseRate(cid) { const c = courseOf(cid); const hs = heldSessions(c); const adm = enrOf(cid, ['已錄取']); if (!hs.length || !adm.length) return null;
-    const per = hs.map(s => adm.filter(e => (attRec(cid, s.n, e.memberId) || {}).s === 'P').length); const rates = adm.map(e => memberRate(cid, e.memberId).rate);
-    return { avg: pct(per.reduce((a, b) => a + b, 0), hs.length * adm.length), reach60: rates.filter(x => x >= 60).length, adm: adm.length, held: hs.length, per }; }
+    const ros = hs.map(s => rosterAt(cid, s.date)), per = hs.map((s, i) => ros[i].filter(e => (attRec(cid, s.n, e.memberId) || {}).s === 'P').length); const rates = adm.map(e => memberRate(cid, e.memberId).rate);
+    return { avg: pct(per.reduce((a, b) => a + b, 0), ros.reduce((a, b) => a + b.length, 0)), reach60: rates.filter(x => x >= 60).length, adm: adm.length, held: hs.length, per }; }
 
   /* ---------- 體適能 ---------- */
   const METRICS = {
@@ -425,6 +503,6 @@
   const validPw = p => /^(?=.*[A-Za-z])(?=.*\d).{8,}$/.test(p || '');
   const sortNews = L => L.slice().sort((a, b) => (b.tag === '置頂') - (a.tag === '置頂') || b.at.localeCompare(a.at));
   const activeBanners = () => S.banners.filter(b => b.on && (!b.start || b.start <= TODAY) && (!b.end || b.end >= TODAY)).sort((a, b) => a.order - b.order);
-  window.Core = { ROLES, FUNCS, OCC, HIDDEN, ATT, PRIVACY_VER, setActor: f => { actor = f; }, actor: () => actor(), log, courseLog, maskName, smsPer, newMessage, sendMessage, waitList, waitPos, waitOpen, offerNext, answerOffer, checkExpired, fixAtt, attCount, fitInfo, validAcct, validArc, makeArc, addHours, syncVendors, reaches, NEWS_TAGS, validPw, sortNews, activeBanners, S, TODAY, DISTRICTS, CATS, PROJECTS, VENDORS, WK, ACTIVE, METRICS, save, reset, s2d, d2s, addDays, diffDays, fmtD, ageAt, nowTime, nowStr, pct, avg, rng, validId, makeId, maskId, maskPhone, tw,
+  window.Core = { FAQ_CATS, QSEC, QTYPE, SCALE, NEWS_TYPES, smsParts, smsUsed, smsLeft, byOrder, menus, surveyQs, ansOf, answered, locked, loginFail, loginOk, failText, lockText, canCancel, takers, due, rosterAt, ROLES, FUNCS, OCC, HIDDEN, ATT, PRIVACY_VER, setActor: f => { actor = f; }, actor: () => actor(), log, courseLog, maskName, smsPer, newMessage, sendMessage, waitList, waitPos, waitOpen, offerNext, answerOffer, checkExpired, fixAtt, attCount, fitInfo, validAcct, validArc, makeArc, addHours, syncVendors, reaches, NEWS_TAGS, validPw, sortNews, activeBanners, S, TODAY, DISTRICTS, CATS, PROJECTS, VENDORS, WK, ACTIVE, METRICS, save, reset, s2d, d2s, addDays, diffDays, fmtD, ageAt, nowTime, nowStr, pct, avg, rng, validId, makeId, maskId, maskPhone, tw,
     sessionsOf, enrOf, memberOf, courseOf, projOf, vendorOf, view, views, canEnroll, enroll, setEnr, messagesFor, audienceIds, attRec, setAtt, heldSessions, memberRate, courseRate, fitOf, fitPair, improve, surveyDone, longCount };
 })();

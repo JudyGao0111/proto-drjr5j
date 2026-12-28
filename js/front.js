@@ -8,6 +8,7 @@
   const qs = o => Object.entries(o).filter(([, v]) => v !== '' && v != null && v !== false).map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&');
   const sched = c => '週' + c.wd.map(w => WK[w]).join('、') + ' ' + c.t0 + '–' + c.t1;
   const venueShort = c => c.venue;
+  const dt = s => Core.fmtD(s.slice(0, 10)) + ' ' + s.slice(11, 16);
   const pub = v => !Core.HIDDEN.includes(v.st);
   const maskMail = e => e.replace(/^(.{2}).*(@.*)$/, '$1***$2');
   const DISTS = DISTRICTS.map(x => ({ v: x, t: x + '區' })).concat({ v: '外縣市', t: '外縣市' });
@@ -18,15 +19,16 @@
   let EF = null; let CAL = { mode: 'list', ym: TODAY.slice(0, 7) }; let RG = { step: 1, data: null };
 
   /* ---------- 版面 ---------- */
+  const menuOn = (link, active) => { if (!link.startsWith('#/')) return false; const p = link.slice(2).split('?')[0].split('/').filter(Boolean); return p.length > 1 ? location.hash === link : (p[0] || '') === (['course', 'enroll'].includes(active) ? 'courses' : active); };
   function layout(inner, active) {
     const m = me();
     return `<div class="topbar"><div class="wrap in"><span>新北市政府體育局　全民運動課程報名平台<span class="demo-only">（Prototype 示範）</span></span><span><a href="#/" onclick="return false">我的新北市 APP</a>　|　<a href="#/" onclick="return false">新北運動聚點 FB</a><span class="demo-only">　|　示範日期 ${Core.fmtD(TODAY, true)}</span></span></div></div>
     <header class="site-h"><div class="wrap in"><a class="brand" href="#/">${mark}<span><b>全民運動課程報名</b><small>新北市政府體育局</small></span></a>
       <button class="btn menu-btn" data-act="menu" aria-label="選單">☰ 選單</button>
-      <nav class="nav" id="nav"><a href="#/" class="${active === '' ? 'on' : ''}">首頁</a><a href="#/courses" class="${active === 'courses' || active === 'course' || active === 'enroll' ? 'on' : ''}">找課程</a><a href="#/news" class="${active === 'news' ? 'on' : ''}">最新消息</a>
+      <nav class="nav" id="nav">${Core.menus().map(x => `<a href="${esc(x.link)}" class="${menuOn(x.link, active) ? 'on' : ''}" ${x.blank ? 'target="_blank" rel="noopener"' : ''}>${esc(x.name)}</a>`).join('')}
       ${m ? `<a href="#/me" class="${active === 'me' ? 'on' : ''}">會員中心</a><a href="#/me/notices">通知</a><span class="nav-user" title="${esc(m.name)}">👤 ${esc(m.name)}</span><button type="button" class="btn sm" data-act="logout">登出</button>` : `<a href="#/login" class="${active === 'login' ? 'on' : ''}">登入</a><a class="btn primary sm" href="#/register">免費註冊</a>`}</nav></div></header>
     <main class="wrap" style="padding-top:24px">${inner}</main>
-    <footer class="footer"><div class="wrap row between"><div>新北市政府體育局 全民運動科｜課程由各運動課程廠商規劃執行<span class="demo-only"><br>本頁為 Prototype，所有課程、學員與數據皆為示範資料。</span></div><div class="row demo-only"><a href="#" data-shot title="隱藏示範字樣；按 Alt+S 可切回">截圖模式</a><a href="admin.html">前往後台（廠商／體育局）</a><a href="index.html">原型說明</a><a href="#/" data-act="reset">重置示範資料</a></div></div></footer>`;
+    <footer class="footer"><div class="wrap row between"><div>新北市政府體育局 全民運動科｜課程由各運動課程廠商規劃執行<div style="margin-top:6px"><a href="#/faq">常見問題</a>　<a href="#/privacy">個資保護政策</a>　${PL('terms')}</div><span class="demo-only">本頁為 Prototype，所有課程、學員與數據皆為示範資料。</span></div><div class="row demo-only"><a href="#" data-shot title="隱藏示範字樣；按 Alt+S 可切回">截圖模式</a><a href="admin.html">前往後台（廠商／體育局）</a><a href="index.html">原型說明</a><a href="#/" data-act="reset">重置示範資料</a></div></div></footer>`;
   }
 
   /* ---------- 路由 ---------- */
@@ -38,14 +40,16 @@
       else if (a === 'courses') html = courses(query);
       else if (a === 'course') html = courseDetail(b);
       else if (a === 'enroll') html = enrollPage(b);
-      else if (a === 'news') html = newsPage(b);
+      else if (a === 'news') html = newsPage(b, c);
+      else if (a === 'faq') html = faqPage();
+      else if (a === 'privacy') html = privacyPage();
       else if (a === 'forgot') html = forgotPage();
       else if (a === 'login') html = loginPage(query);
       else if (a === 'register') html = registerPage();
       else if (a === 'me') html = mePage(b || 'overview', c);
       else html = '<div class="empty">找不到頁面</div>';
     } catch (err) { console.error(err); html = '<div class="alert bad">頁面發生錯誤：' + esc(err.message) + '</div>'; }
-    stopBanner(); app.innerHTML = layout(html, a || ''); window.scrollTo(0, 0); document.title = UI.title('全民運動課程報名（Prototype）');
+    stopBanner(); app.innerHTML = layout(html, a || ''); window.scrollTo(0, 0); tabIn(); document.title = UI.title('全民運動課程報名（Prototype）');
     if (a === 'courses') bindCourses(); if (!a) startBanner();
   }
   window.addEventListener('hashchange', route);
@@ -80,12 +84,16 @@
     const run = () => { stopBanner(); bannerTimer = setInterval(() => bGo(bIdx + 1), 5000); }; run(); bn.addEventListener('mouseenter', stopBanner); bn.addEventListener('focusin', stopBanner); bn.addEventListener('mouseleave', run); bn.addEventListener('focusout', run);
   }
   const ntag = t => `<span class="ntag" style="background:${Core.NEWS_TAGS[t] || '#667085'}">${esc(t)}</span>`;
-  const nrow = n => `<a class="nrow" href="#/news/${n.id}"><span class="d">${n.at.replace(/-/g, '/')}</span>${ntag(n.tag)}<span class="tt">${esc(n.title)}${(n.imgs && n.imgs.length) || (n.files && n.files.length) ? ' <small>📎</small>' : ''}</span></a>`;
+  const ntype = n => n.type || '單一頁面';
+  const TICON = { '資料夾': '📁', '連結': '🔗', '單一相簿': '🖼️', '多則相簿': '🖼️', '單一連結下載': '⬇' };
+  const liveNews = () => Core.sortNews(S.news.filter(n => n.on !== false));
+  // 連結：直接開啟；單一連結下載：直接下載；其餘進入內頁
+  const nrow = n => { const t = ntype(n), dl = t === '單一連結下載' && n.files && n.files[0]; const attr = (t === '連結' || (t === '單一連結下載' && !dl)) && n.url ? `href="${esc(n.url)}" ${/^https?:/.test(n.url) ? 'target="_blank" rel="noopener"' : ''}` : dl ? `href="#/news/${n.id}" data-act="n-file" data-n="${n.id}" data-k="0"` : `href="#/news/${n.id}"`; return `<a class="nrow" ${attr}><span class="d">${n.at.replace(/-/g, '/')}</span>${ntag(n.tag)}<span class="tt">${esc(n.title)}${TICON[t] ? ` <small title="${t}">${TICON[t]}</small>` : (n.imgs && n.imgs.length) || (n.files && n.files.length) ? ' <small>📎</small>' : ''}</span></a>`; };
 
   function home() {
     const V = Core.views().filter(pub); const open = V.filter(v => ['報名中', '額滿候補'].includes(v.st)).sort((a, b) => a.first.localeCompare(b.first));
     const soon = V.filter(v => v.st === '尚未開放'); const cnt = {}; V.filter(v => ['報名中', '額滿候補', '尚未開放', '進行中'].includes(v.st)).forEach(v => { cnt[v.c.dist] = (cnt[v.c.dist] || 0) + 1; });
-    const news = Core.sortNews(S.news).slice(0, 5);
+    const news = liveNews().slice(0, 5);
     const hot = V.filter(v => ['報名中', '額滿候補'].includes(v.st)).sort((a, b) => (b.occ + b.wait) / b.c.cap - (a.occ + a.wait) / a.c.cap).slice(0, 3);
     return `${bannerHtml()}<section class="hero"><h1>動起來，從家附近開始</h1><p>全民皆可報名，不限新北市民。查看各行政區開出的運動課程，註冊會員後即可線上報名、掃 QR 簽到，並查看自己的體適能進步。</p>
       <form class="searchbar" data-form="hsearch"><input type="search" name="kw" placeholder="搜尋課程、場地或老師" aria-label="關鍵字"><select name="dist" aria-label="行政區">${opts(DISTRICTS.map(d => ({ v: d, t: d + '區' })), '', '全部行政區')}</select><select name="cat" aria-label="運動類型">${opts(CATS, '', '全部類型')}</select><button class="btn primary">找課程</button></form></section>
@@ -99,20 +107,32 @@
 
   /* ---------- 最新消息 ---------- */
   let NP = { tag: '', page: 1 };
-  function newsPage(id) {
-    if (id) return newsDetail(id);
-    const all = Core.sortNews(S.news).filter(n => !NP.tag || n.tag === NP.tag); const per = 10, pages = Math.max(1, Math.ceil(all.length / per)); NP.page = Math.min(NP.page, pages);
+  function newsPage(id, sub) {
+    if (id) return newsDetail(id, sub);
+    const all = liveNews().filter(n => !NP.tag || n.tag === NP.tag); const per = 10, pages = Math.max(1, Math.ceil(all.length / per)); NP.page = Math.min(NP.page, pages);
     return `<h1>最新消息</h1><p class="muted">公告重要事項、情報與活動。</p><div class="row mb">${['', ...Object.keys(Core.NEWS_TAGS)].map(t => `<a class="chip ${NP.tag === t ? 'on' : ''}" data-act="n-tag" data-v="${t}">${t || '全部'}</a>`).join('')}</div>
       <div class="card" style="padding:6px 14px">${all.slice((NP.page - 1) * per, NP.page * per).map(nrow).join('') || '<div class="empty">沒有符合的消息</div>'}</div>${pages > 1 ? `<div class="pager">${Array.from({ length: pages }, (_, i) => `<button class="${i + 1 === NP.page ? 'on' : ''}" data-act="n-page" data-p="${i + 1}" aria-label="第 ${i + 1} 頁">${i + 1}</button>`).join('')}</div>` : ''}`;
   }
-  function newsDetail(id) {
-    const L = Core.sortNews(S.news); const i = L.findIndex(n => n.id === id);
+  function newsDetail(id, sub) {
+    const L = liveNews(); const i = L.findIndex(n => n.id === id);
     if (i < 0) return '<div class="empty card">找不到這則消息<br><a class="btn mt" href="#/news">返回最新消息</a></div>'; const n = L[i];
-    return `<p class="small"><a href="#/news">← 返回最新消息</a></p><article class="card" style="max-width:880px;margin:0 auto"><div class="row">${ntag(n.tag)}<span class="muted small">${n.at.replace(/-/g, '/')}</span></div><h1 style="margin-top:10px">${esc(n.title)}</h1><div class="nbody">${esc(n.body)}</div>
-      ${n.imgs && n.imgs.length ? `<div class="ngal">${n.imgs.map((s, k) => `<img src="${esc(s)}" alt="${esc(n.title)} 附圖 ${k + 1}" data-act="n-img">`).join('')}</div>` : ''}
-      ${n.files && n.files.length ? `<h3 class="mt">附加檔案</h3>${n.files.map((f, k) => `<div class="nfile"><span>📎</span><b style="flex:1;word-break:break-all">${esc(f.name)}</b><span class="muted small">${esc(f.size || '')}</span><button class="btn sm" data-act="n-file" data-n="${n.id}" data-k="${k}">下載</button></div>`).join('')}` : ''}
+    const T = ntype(n), albs = n.albums || [], alb = T === '多則相簿' && albs[+sub]; const pics = L2 => `<div class="ngal">${L2.map((s, k) => `<img src="${esc(s)}" alt="${esc(alb ? alb.name : n.title)} 圖 ${k + 1}" data-act="n-img">`).join('')}</div>`; const fileRow = (f, k) => `<div class="nfile"><span>📎</span><b style="flex:1;word-break:break-all">${esc(f.name)}</b><span class="muted small">${esc(f.size || '')}</span><button class="btn sm" data-act="n-file" data-n="${n.id}" data-k="${k}">下載</button></div>`;
+    return `<p class="small"><a href="#/news${alb ? '/' + n.id : ''}">← ${alb ? '返回相簿列表' : '返回最新消息'}</a></p><article class="card" style="max-width:880px;margin:0 auto"><div class="row">${ntag(n.tag)}<span class="muted small">${n.at.replace(/-/g, '/')}</span></div><h1 style="margin-top:10px">${esc(alb ? alb.name : n.title)}</h1>${n.body && !alb ? `<div class="nbody">${esc(n.body)}</div>` : ''}
+      ${alb ? pics(alb.imgs) : T === '多則相簿' ? `<div class="albs">${albs.map((x, i) => `<a href="#/news/${n.id}/${i}">${x.imgs[0] ? `<img src="${esc(x.imgs[0])}" alt="">` : '<span class="noimg">尚無圖片</span>'}<b>${esc(x.name)}</b><small>${x.imgs.length} 張</small></a>`).join('')}</div>` : n.imgs && n.imgs.length ? pics(n.imgs) : ''}
+      ${n.url && ['連結', '單一連結下載'].includes(T) ? `<p class="mt"><a class="btn primary" href="${esc(n.url)}" ${/^https?:/.test(n.url) ? 'target="_blank" rel="noopener"' : ''}>${T === '連結' ? '開啟連結' : '下載檔案'}</a></p>` : ''}
+      ${n.files && n.files.length ? `<h3 class="mt">${T === '資料夾' ? '📁 檔案清單（' + n.files.length + '）' : '附加檔案'}</h3>${n.files.map(fileRow).join('')}` : ''}
       <div class="divider"></div><div class="row between small">${L[i + 1] ? `<a href="#/news/${L[i + 1].id}">← ${esc(L[i + 1].title)}</a>` : '<span></span>'}${L[i - 1] ? `<a href="#/news/${L[i - 1].id}">${esc(L[i - 1].title)} →</a>` : ''}</div></article>`;
   }
+
+  /* ---------- 常見問題、個資保護政策 ---------- */
+  let FQ = { cat: '', kw: '' };
+  const faqList = () => { const L = Core.byOrder(S.faqs.filter(x => x.on && (!FQ.cat || x.cat === FQ.cat) && (!FQ.kw || (x.q + x.a).toLowerCase().includes(FQ.kw.toLowerCase())))); return Core.FAQ_CATS.map(c => [c, L.filter(x => x.cat === c)]).filter(x => x[1].length).map(([c, X]) => `<h3 class="mt">${esc(c)}</h3><div class="faq">${X.map(x => `<details><summary>${esc(x.q)}</summary><div>${esc(x.a)}</div></details>`).join('')}</div>`).join('') || '<div class="empty card">找不到符合的問題，試試其他關鍵字。</div>'; };
+  function faqPage() {
+    return `<h1>常見問題</h1><div class="card"><input type="search" id="fq-kw" value="${esc(FQ.kw)}" placeholder="輸入關鍵字，例如：候補、簽到" aria-label="搜尋常見問題"><div class="row mt" style="margin-top:12px">${['', ...Core.FAQ_CATS].map(c => `<a class="chip ${FQ.cat === c ? 'on' : ''}" role="button" tabindex="0" data-act="fq-cat" data-v="${esc(c)}">${c || '全部'}</a>`).join('')}</div></div><div id="fq-list">${faqList()}</div>
+      <p class="small muted mt">找不到答案？註冊或證號問題可<a href="#" data-act="help">申請人工協助</a>。</p>`;
+  }
+  const PRIV = [['一、適用範圍', '本政策說明新北市全民運動課程報名平台（以下稱本平台）如何蒐集、處理、利用與保護您的個人資料。連結至外部網站時，請參閱該網站的政策。'], ['二、蒐集的資料', '註冊時提供的姓名、證號、性別、出生日期、居住行政區、手機與 Email，以及使用服務所產生的報名、簽到、體適能檢測與問卷紀錄。'], ['三、使用目的', '課程報名與審核、出缺席管理、體適能資料比對、課程異動通知、滿意度統計，以及獎勵名單製作。不另作行銷使用，也不提供給無關的第三人。'], ['四、誰可以看到', '體育局承辦人員依職務權限查閱；課程廠商僅能查閱自己課程的學員資料。名單匯出、權限變更等動作均留有操作日誌。'], ['五、如何保護', '全站以 HTTPS 加密傳輸；證號與手機加密保存；密碼以無法還原的方式儲存。連續登入失敗會暫時鎖定，閒置過久會自動登出。'], ['六、您的權利', '您可依個人資料保護法查詢、閱覽、複製、更正、停止利用或刪除您的個人資料。基本資料可在會員中心自行修改；證號更正請申請人工協助。'], ['七、Cookie 與瀏覽紀錄', '本平台使用必要的 Cookie 維持登入狀態，不用於廣告追蹤。'], ['八、政策修訂', '本政策修訂時將公告於本頁；告知事項有重大變更時，會請您重新確認同意。']];
+  const privacyPage = () => `<article style="max-width:880px;margin:0 auto"><h1>個資保護政策</h1><p class="muted small">告知事項版本：${Core.PRIVACY_VER}</p><div class="note-box small mb demo-only">示意內容，正式條文待體育局提供。</div><div class="card stack">${PRIV.map(x => `<section><h3>${x[0]}</h3><p style="margin:0">${x[1]}</p></section>`).join('')}</div><p class="small mt">另請參閱「${PL('privacy')}」與「${PL('terms')}」。</p></article>`;
 
   /* ---------- 課程列表 ---------- */
   const viewMode = () => { try { return localStorage.getItem('ntpc-proto-view') || 'card'; } catch (e) { return 'card'; } };
@@ -161,7 +181,7 @@
   function courseDetail(id) {
     const c = Core.courseOf(id); if (!c) return '<div class="empty">找不到此課程</div>'; const v = Core.view(c); const m = me(); const chk = m ? Core.canEnroll(m.id, id) : null;
     const rules = [`全民皆可報名，不限新北市民或戶籍；課程免費。`, c.limit ? `<b>帶狀課程每人每年最多報名 2 班</b>（以班為單位），單堂活動不受限。${m ? `您今年已報名 <b>${Core.longCount(m.id, c.start.slice(0, 4), id)}</b>／2 班。` : ''}` : '本活動為單堂活動，不計入「每年 2 班」限制。',
-      c.prepost ? '本班含<b>體適能前測與後測</b>（前後測間隔至少 12 週）；建議課程出席達 <b>60%</b> 以上。' : '', '上課請以手機<b>掃描現場 QR Code</b> 簽到、簽退；無手機者由老師以紙本簽到表補登。', '課程如有改期、停課等異動，將以 Email／簡訊通知。', c.prio ? `本班保留 <b>${c.prio}</b> 個優先名額予低收入戶、新住民女性、原住民族女性（需審核）。` : '', c.review ? '本班報名採<b>人工審核</b>，審核結果將以 Email／簡訊通知。' : ''].filter(Boolean);
+      c.prepost ? '本班含<b>體適能前測與後測</b>（前後測間隔至少 12 週）；建議課程出席達 <b>60%</b> 以上。' : '', '上課請以手機<b>掃描現場 QR Code</b> 簽到、簽退；無手機者由老師以紙本簽到表補登。', '課程如有改期、停課等異動，將以 Email／簡訊通知。', c.cancelEnd ? `如需取消，請於 <b>${dt(c.cancelEnd)}</b> 前至會員中心辦理；逾期請洽課程廠商。` : '', c.prio ? `本班保留 <b>${c.prio}</b> 個優先名額予低收入戶、新住民女性、原住民族女性（需審核）。` : '', c.review ? '本班報名採<b>人工審核</b>，審核結果將以 Email／簡訊通知。' : ''].filter(Boolean);
     let act; const needLogin = `<a class="btn primary lg block" href="#/login?${qs({ next: '/enroll/' + id })}">登入後報名</a><div class="small muted center" style="margin-top:8px">還不是會員？<a href="#/register">立即註冊</a></div>`;
     if (!m) act = ['報名中', '額滿候補'].includes(v.st) ? needLogin : `<button class="btn lg block" disabled>${v.st === '尚未開放' ? Core.fmtD(c.ro) + ' 開放報名' : v.st}</button>`;
     else if (chk.ok) act = `<a class="btn primary lg block" href="#/enroll/${id}">${chk.mode === 'wait' ? '加入候補' : chk.mode === 'review' ? '送出報名（需審核）' : '我要報名'}</a>`;
@@ -187,7 +207,7 @@
     if (EF.step === 1) return `<div style="max-width:720px;margin:0 auto">${head}${sum}<form class="card mt" data-form="enroll1"><h3>1. 確認報名資料</h3><div class="fgrid"><div class="field"><label>姓名</label><input type="text" value="${esc(m.name)}" disabled></div><div class="field"><label>${esc(m.idType)}</label><input type="text" value="${Core.maskId(m.idno)}" disabled></div>
       <div class="field"><label for="e-phone">手機號碼</label><input id="e-phone" type="tel" value="${esc(m.phone)}" disabled><span class="hint">上課異動將以簡訊通知</span></div><div class="field"><label for="e-mail">Email <span class="vf">✔ 已驗證</span></label><input id="e-mail" type="email" value="${esc(m.email)}" disabled></div></div><div class="small muted" style="margin:-4px 0 12px">如需修改手機或 Email，請至「會員中心 → 個人資料」，修改後需以 Email 重新驗證。</div>
       ${c.proj === 'P2' ? `<div class="field"><label for="e-prio">身分別（優先名額）</label><select id="e-prio" name="prio">${opts(['一般', '低收入戶', '新住民女性', '原住民族女性'], EF.prio)}</select><span class="hint">選擇優先身分需於審核時備查證明文件</span></div>` : ''}
-      ${chk.mode === 'wait' ? '<div class="alert warn">目前名額已滿，送出後將加入<b>候補</b>；有人取消時依順位通知您，請於 <b>${c.confirmHrs} 小時</b>內至會員中心確認參加，逾期由下一順位遞補。</div>' : chk.mode === 'review' ? '<div class="alert info">本班採人工審核，送出後狀態為「待審核」。</div>' : ''}
+      ${chk.mode === 'wait' ? `<div class="alert warn"><span>目前名額已滿，送出後將加入<b>候補</b>；有人取消時依順位通知您，請於 <b>${c.confirmHrs} 小時</b>內至會員中心確認參加，逾期由下一順位遞補。</span></div>` : chk.mode === 'review' ? '<div class="alert info">本班採人工審核，送出後狀態為「待審核」。</div>' : ''}
       ${c.limit ? `<div class="alert info mt">本班為帶狀課程：您今年已報名 ${chk.used} 班，報名後為 ${chk.used + 1}／2 班。</div>` : ''}<div class="modal-foot"><a class="btn" href="#/course/${id}">取消</a><button class="btn primary">下一步</button></div></form></div>`;
     if (EF.step === 2) return `<div style="max-width:720px;margin:0 auto">${head}${sum}<form class="card mt" data-form="enroll2"><h3>2. 同意須知</h3><div class="stack"><label class="check"><input type="checkbox" name="a1" ${EF.a1 ? 'checked' : ''}><span>我已閱讀並同意「${PL('privacy')}」，本平台由<b>新北市政府體育局</b>建置，資料僅供課程管理與統計使用。</span></label>
       <label class="check"><input type="checkbox" name="a2" ${EF.a2 ? 'checked' : ''}><span>我了解本課程須<b>以手機掃 QR Code 簽到簽退</b>，建議出席達 60% 以上，並配合辦理體適能前後測。</span></label>${c.limit ? '<label class="check"><input type="checkbox" checked disabled><span>我了解帶狀課程每人每年最多報名 2 班。</span></label>' : ''}</div><div class="err" id="e-err"></div><div class="modal-foot"><button type="button" class="btn" data-act="estep" data-n="1">上一步</button><button class="btn primary">${chk.mode === 'wait' ? '送出候補' : '確認送出報名'}</button></div></form></div>`;
@@ -206,7 +226,7 @@
   const pwField = (id, name, label, autocomplete) => `<div class="field"><label for="${id}" class="req">${label}</label><div class="pw-row"><input id="${id}" name="${name}" type="password" autocomplete="${autocomplete}"><button type="button" class="btn sm" data-act="pw-toggle" data-t="${id}">顯示</button></div></div>`;
   function policyModal(k) {
     const T = k === 'privacy'
-      ? ['個人資料蒐集、處理及利用告知事項', ['一、蒐集機關：新北市政府體育局。', '二、蒐集目的：課程報名與審核、出缺席管理、體適能檢測資料比對、滿意度調查與統計分析、課程異動通知、獎勵（新北幣）發放名單製作。', '三、個人資料類別：姓名、身分證字號或居留證統一證號、性別、出生日期、聯絡電話、Email、居住行政區、報名與出缺席紀錄、體適能檢測結果、問卷填答。', '四、利用期間、地區、對象及方式：於上述目的存續期間，供體育局及受託執行課程之廠商於本計畫範圍內利用；統計資料以去識別化方式呈現。', '五、您得依個人資料保護法行使查詢、閱覽、複製、補充或更正、停止蒐集處理利用及刪除之權利。', '六、不提供之影響：未提供必要資料者，將無法完成會員註冊與課程報名。', '七、個人資料於資料庫中加密保存。']]
+      ? ['個人資料蒐集、處理及利用告知事項', ['一、蒐集機關：新北市政府體育局。', '二、蒐集目的：課程報名與審核、出缺席管理、體適能檢測資料比對、滿意度調查與統計分析、課程異動通知、獎勵（新北幣或其他獎勵）名單製作。', '三、個人資料類別：姓名、身分證字號或居留證統一證號、性別、出生日期、聯絡電話、Email、居住行政區、報名與出缺席紀錄、體適能檢測結果、問卷填答。', '四、利用期間、地區、對象及方式：於上述目的存續期間，供體育局及受託執行課程之廠商於本計畫範圍內利用；統計資料以去識別化方式呈現。', '五、您得依個人資料保護法行使查詢、閱覽、複製、補充或更正、停止蒐集處理利用及刪除之權利。', '六、不提供之影響：未提供必要資料者，將無法完成會員註冊與課程報名。', '七、個人資料於資料庫中加密保存。']]
       : ['平台使用條款', ['一、本平台由新北市政府體育局建置，提供全民運動課程線上報名及相關服務。', '二、會員應提供正確資料，並妥善保管帳號與密碼；因保管不當所生之損害由會員自行負責。', '三、帶狀課程每人每年最多報名 2 班；請依課程規定出席並以 QR Code 簽到、簽退。', '四、因天候、場地等因素需異動課程時，主辦單位將以 Email 或簡訊通知。', '五、會員如有違反本條款或影響他人權益之情事，主辦單位得限制其使用本服務。']];
     openModal(`<h3>${T[0]}</h3><div class="note-box small mb demo-only">Prototype 示意內容，正式條文待體育局提供。</div>${k === 'privacy' ? '<p class="small muted">版本：' + Core.PRIVACY_VER + '</p>' : ''}<div class="small stack" style="max-height:50vh;overflow:auto">${T[1].map(p => `<p style="margin:0">${p}</p>`).join('')}</div><div class="modal-foot"><button class="btn primary" data-close>我知道了</button></div>`);
   }
@@ -225,14 +245,14 @@
     const idx = st <= 2 ? 0 : 1; const hd = `<div class="steps">${['驗證身分', '設定新密碼', '完成'].map((t, i) => `<div class="${i === idx ? 'on' : i < idx ? 'done' : ''}">${i + 1}. ${t}</div>`).join('')}</div>`;
     let body = '';
     if (st === 1) body = `<h2>忘記密碼</h2><p class="muted small">輸入帳號後，系統會將驗證碼寄到您註冊的 Email。</p><form data-form="fp1" novalidate><div class="field"><label for="f-id" class="req">帳號（身分證字號或居留證統一證號）</label><input id="f-id" name="id" type="text" maxlength="10" value="${esc(FP.id)}" style="text-transform:uppercase" autocomplete="username"><div class="err" id="f-err" role="alert"></div></div><button class="btn primary block">寄送驗證碼</button><p class="small center mt"><a href="#/login">← 返回登入</a></p></form>`;
-    else if (st === 2) body = `<h2>輸入驗證碼</h2><div class="alert info small">驗證碼已寄送至您的 Email <b>${esc(maskMail(m.email))}</b>。${DC}</div><form data-form="fp2" class="mt" novalidate><div class="field"><label for="f-code" class="req">6 位數驗證碼</label><input id="f-code" name="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code"><div class="err" id="f-err" role="alert"></div></div><button class="btn primary block">驗證</button><button type="button" class="btn ghost block mt" data-act="fp-back">更換帳號</button></form>`;
+    else if (st === 2) body = `<h2>輸入驗證碼</h2><div class="alert info small">驗證碼已寄送至您的 Email <b>${esc(maskMail(m.email))}</b>。${DC}</div><form data-form="fp2" class="mt" novalidate><div class="field"><label for="f-code" class="req">6 位數驗證碼</label><input id="f-code" type="text" name="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code"><div class="err" id="f-err" role="alert"></div></div><button class="btn primary block">驗證</button><button type="button" class="btn ghost block mt" data-act="fp-back">更換帳號</button></form>`;
     else if (st === 3) body = `<h2>設定新密碼</h2><form data-form="fp3" novalidate>${pwField('n-pw', 'pw', '新密碼', 'new-password')}${pwField('n-pw2', 'pw2', '確認新密碼', 'new-password')}<div class="pwrule" id="pwrule">至少 8 碼，需包含英文字母與數字。<span class="demo-only">（Prototype 請勿使用真實密碼）</span></div><div class="err" id="f-err" role="alert"></div><button class="btn primary block mt">重設密碼</button></form>`;
     else body = `<div class="center"><div style="font-size:54px">✅</div><h2>密碼已重設</h2><p class="muted">請使用新密碼登入。</p><a class="btn primary lg block" href="#/login">前往登入</a></div>`;
     return `<div style="max-width:440px;margin:20px auto">${st < 4 ? hd : ''}<div class="card">${body}</div></div>`;
   }
   function registerPage() {
     if (me()) { location.hash = '#/me'; return ''; }
-    if (RG.step === 2) return `<div style="max-width:520px;margin:20px auto"><div class="card"><h2>Email 驗證</h2><div class="alert info small">驗證碼已寄送至您的 Email <b>${esc(maskMail(RG.data.email))}</b>，請於 10 分鐘內輸入。${DC}</div><form data-form="reg2" class="mt"><div class="field"><label for="r-code" class="req">6 位數驗證碼</label><input id="r-code" name="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code"><div class="err" id="r-err" role="alert"></div></div><button class="btn primary block">完成註冊</button><button type="button" class="btn ghost block mt" data-act="reg-back">修改資料</button></form></div></div>`;
+    if (RG.step === 2) return `<div style="max-width:520px;margin:20px auto"><div class="card"><h2>Email 驗證</h2><div class="alert info small">驗證碼已寄送至您的 Email <b>${esc(maskMail(RG.data.email))}</b>，請於 10 分鐘內輸入。${DC}</div><form data-form="reg2" class="mt"><div class="field"><label for="r-code" class="req">6 位數驗證碼</label><input id="r-code" type="text" name="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code"><div class="err" id="r-err" role="alert"></div></div><button class="btn primary block">完成註冊</button><button type="button" class="btn ghost block mt" data-act="reg-back">修改資料</button></form></div></div>`;
     const d = RG.data || {};
     return `<div style="max-width:640px;margin:20px auto"><div class="card"><h2>加入會員</h2><div class="alert info small" style="margin-bottom:16px">歡迎加入新北市全民運動課程報名網站，註冊後即可報名全市課程，並可以查看自己的體適能紀錄唷~</div>
       <form data-form="reg1" novalidate><div class="fgrid"><div class="field"><label for="r-name" class="req">姓名</label><input id="r-name" name="name" type="text" value="${esc(d.name || '')}"></div><div class="field"><label for="r-id" class="req">證號（登入帳號）</label><div class="opts">${['身分證字號', '居留證統一證號'].map(t => `<label><input type="radio" name="idType" value="${t}" ${(d.idType || '身分證字號') === t ? 'checked' : ''}>${t}</label>`).join('')}</div><input id="r-id" name="idno" type="text" maxlength="10" value="${esc(d.idno || '')}" style="text-transform:uppercase" autocomplete="off" placeholder="${d.idType === '居留證統一證號' ? '例：A8xxxxxxxx 或 ABxxxxxxxx' : '例：A1xxxxxxxx'}"><span class="hint">作為登入帳號與體適能資料比對，加密保存</span></div>
@@ -300,7 +320,7 @@
     if (CAL.mode === 'cal') return head + meCalendar(m);
     return head + `<div class="stack">${all.map(e => { const c = Core.courseOf(e.courseId), v = Core.view(c), rr = e.status === '已錄取' ? Core.memberRate(c.id, m.id) : null;
       return `<div class="card"><div class="row between top"><div><div class="tags">${badge(v.proj.short, 'brand')}${badge(c.kind)}${stBadge(e.status)}${stBadge(v.st)}</div><h3 style="margin:8px 0 2px"><a href="#/course/${c.id}">${esc(c.name)}</a></h3><div class="small muted">${esc(c.dist)}區・${esc(c.venue)}｜${sched(c)}｜${Core.fmtD(v.first)} – ${Core.fmtD(v.last)}</div><div class="xs muted">報名時間 ${e.at}${e.status === '候補' ? '｜<b style="color:var(--brand-d)">候補第 ' + Core.waitPos(e) + ' 位</b>' : ''}${e.why ? '｜' + esc(e.why) : ''}${e.prio !== '一般' ? '｜身分別：' + esc(e.prio) : ''}</div></div>
-        <div class="row">${rr ? `<div class="center"><div style="font-size:22px;font-weight:800">${rr.rate}%</div><div class="xs muted">出席 ${rr.p}/${rr.total}</div></div>` : ''}${Core.ACTIVE.includes(e.status) && e.status !== '待確認遞補' && v.st !== '已結束' ? `<button class="btn sm danger" data-act="cancel" data-id="${e.id}">取消報名</button>` : ''}</div></div>
+        <div class="row">${rr ? `<div class="center"><div style="font-size:22px;font-weight:800">${rr.rate}%</div><div class="xs muted">出席 ${rr.p}/${rr.total}</div></div>` : ''}${v.st !== '已結束' && Core.canCancel(e) ? `<div class="center"><button class="btn sm danger" data-act="cancel" data-id="${e.id}">${e.status === '候補' ? '退出候補' : '取消報名'}</button>${e.status !== '候補' && c.cancelEnd ? `<div class="xs muted" style="margin-top:4px">${dt(c.cancelEnd)} 前可取消</div>` : ''}</div>` : v.st !== '已結束' && ['已錄取', '待審核'].includes(e.status) ? `<div class="xs muted" style="max-width:130px">已過取消期限，如需退班請洽課程廠商</div>` : ''}</div></div>
         ${rr ? `<div class="att-dots mt" style="margin-top:12px">${v.ss.map(s => { const a = Core.attRec(c.id, s.n, m.id); const k = s.cancelled ? 'X' : s.date < TODAY ? (a ? a.s : 'A') : ''; return `<i class="${k}" title="第${s.n}堂 ${Core.fmtD(s.date)}">${k === 'P' ? '✓' : k === 'A' ? '缺' : k === 'L' ? '假' : k === 'X' ? '停' : s.n}</i>`; }).join('')}</div>` : ''}</div>`; }).join('')}</div>`;
   }
 
@@ -316,13 +336,13 @@
     openModal(`<h3>掃描教室 QR Code</h3><div class="scan"><i></i><span class="demo-only">相機畫面（示意）</span></div><p class="small muted center mt">請將鏡頭對準現場 QR Code</p><div class="modal-foot demo-only" style="justify-content:center"><button class="btn primary" data-act="scan-r" data-k="ok" data-c="${cid}" data-n="${n}">模擬：掃到現場 QR</button><button class="btn sm" data-act="scan-r" data-k="old" data-c="${cid}" data-n="${n}">模擬：轉傳的舊 QR</button><button class="btn sm" data-act="scan-r" data-k="time" data-c="${cid}" data-n="${n}">模擬：不在有效時段</button><button class="btn sm" data-act="scan-r" data-k="other" data-c="${cid}" data-n="${n}">模擬：其他班級</button></div><div class="modal-foot"><button class="btn" data-close>取消</button></div>`, { focus: false });
   }
   function scanResult(cid, n, k) {
-    const c = Core.courseOf(cid), s = Core.sessionsOf(c)[n - 1], a = Core.attRec(cid, n, S.me) || {}; let ok = false, t, d;
+    const c = Core.courseOf(cid), s = Core.sessionsOf(c)[n - 1], a = Core.attRec(cid, n, S.me) || {}; let ok = false, t, d; const [w0, w1] = scanWin(s).split('–'), nt = Core.nowTime(), at = nt >= w0 && nt <= w1 ? nt : a.s === 'P' ? s.t1 : s.t0; // 示範：實際時間不在時段內時，以上下課時間代替
     if (k === 'old') { t = 'QR Code 已失效'; d = '現場 QR Code 每 ' + S.settings.qrRefresh + ' 秒更新一次，請重新掃描教室現場的畫面。'; }
     else if (k === 'time') { t = '不在有效時段'; d = '本堂可簽到、簽退的時段為 ' + scanWin(s) + '。'; }
     else if (k === 'other') { t = '這不是您報名的班級'; d = '請確認教室後再掃描，或洽現場老師。'; }
     else if (a.s === 'P' && a.out) { t = '您已完成簽到與簽退'; d = '簽到 ' + a.in + '、簽退 ' + a.out + '，不會重複計次。'; }
-    else if (a.s === 'P') { ok = true; Core.setAtt(cid, n, S.me, Object.assign({}, a, { out: Core.nowTime() })); t = '簽退成功'; d = '時間 ' + Core.nowTime(); }
-    else { ok = true; Core.setAtt(cid, n, S.me, Object.assign({}, a, { s: 'P', in: Core.nowTime(), out: null, via: 'QR' })); t = '簽到成功'; d = '時間 ' + Core.nowTime() + '，下課時請再次掃描簽退。'; }
+    else if (a.s === 'P') { ok = true; Core.setAtt(cid, n, S.me, Object.assign({}, a, { out: at })); t = '簽退成功'; d = '時間 ' + at; }
+    else { ok = true; Core.setAtt(cid, n, S.me, Object.assign({}, a, { s: 'P', in: at, out: null, via: 'QR' })); t = '簽到成功'; d = '時間 ' + at + '，下課時請再次掃描簽退。'; }
     route(); openModal(`<div class="center"><div style="font-size:52px">${ok ? '✅' : '⚠️'}</div><h3>${t}</h3><p>${d}</p><p class="small muted">${esc(c.name)}｜第 ${n} 堂｜${Core.fmtD(s.date)}</p></div><div class="modal-foot" style="justify-content:center"><button class="btn primary" data-close>確定</button></div>`);
   }
 
@@ -335,7 +355,7 @@
     const list = Core.fitOf(m.id); const pair = Core.fitPair(m.id); const imp = Core.improve(pair);
     return `<h2>我的體適能</h2><p class="muted">顯示您歷次前測、後測結果。資料由課程廠商匯入體育局格式，並以身分證字號比對，無需自行填寫。</p>
       ${pair ? `<div class="card"><div class="row between"><h3 style="margin:0">前後測比較</h3><div>${badge('平均進步 ' + imp + '%', imp >= 0 ? 'ok' : 'warn')} ${tbd(10)}</div></div><div class="small muted mb">${pair.pre.date}（前測）→ ${pair.post.date}（後測）</div><div class="cmp"><div class="h">項目</div><div class="h">前測</div><div class="h">後測</div>${Core.METRICS[pair.pre.kind].map(mt => mkRow(mt, pair.pre, pair.post)).join('')}</div>
-        <div class="xs muted mt">進步幅度＝仰臥捲腹、坐姿體前彎、體力指數的平均變化百分比（示意算法，待體育局訂定換算方式）。</div></div>` : '<div class="card empty">尚無完整的前後測資料。</div>'}
+        <div class="xs muted mt">進步幅度＝仰臥捲腹、坐姿體前彎、體力指數的平均變化百分比<span class="demo-only">（示意算法，待體育局訂定換算方式）</span>。</div></div>` : '<div class="card empty">尚無完整的前後測資料。</div>'}
       <h3 class="mt">歷次檢測紀錄</h3><div class="stack">${list.map(f => `<div class="card"><div class="row between"><div><b>${f.date}　${f.phase}</b> ${badge(f.kind === '一般' ? '一般體適能' : '銀髮體適能')}</div><span class="xs muted">${esc(f.src)}</span></div>
         <div class="grid g4 mt" style="margin-top:12px;gap:10px">${Core.METRICS[f.kind].map(mt => `<div><div class="xs muted">${mt.n}</div><div style="font-size:18px;font-weight:800">${f.v[mt.k]}<span class="xs muted"> ${mt.u}</span></div>${f.g && f.g[mt.k] ? `<span class="badge ${f.g[mt.k] >= 4 ? 'ok' : f.g[mt.k] >= 3 ? 'info' : 'warn'}">評估 ${f.g[mt.k]} 級</span>` : ''}</div>`).join('')}</div></div>`).join('') || '<div class="card empty">尚無檢測紀錄。</div>'}</div>`;
   }
@@ -348,16 +368,9 @@
   }
   function surveyForm(m, cid) {
     const c = Core.courseOf(cid); if (!c) return '<div class="empty">找不到課程</div>'; if (Core.surveyDone(m.id, cid)) return '<div class="card empty">您已填寫過此問卷，感謝！<br><a class="btn mt" href="#/me/survey">返回</a></div>';
-    const radio = (n, arr) => `<div class="opts">${arr.map(x => `<label><input type="radio" name="${n}" value="${esc(x)}">${esc(x)}</label>`).join('')}</div>`; const chk = (n, arr) => `<div class="opts">${arr.map(x => `<label><input type="checkbox" name="${n}" value="${esc(x)}">${esc(x)}</label>`).join('')}</div>`;
-    const age = Core.ageAt(m.birth, TODAY);
+    const age = Core.ageAt(m.birth, TODAY), pre = { gender: m.gender === 'F' ? '女' : '男', age: age >= 65 ? '65歲以上' : age >= 23 ? '23-64歲' : age >= 13 ? '13-22歲' : '12歲以下' };
     return `<p class="small"><a href="#/me/survey">← 返回</a></p><form class="card" data-form="survey" data-cid="${cid}"><h2>116 年新北市（${esc(Core.projOf(c.proj).short)}）活動滿意度調查表</h2><p class="muted small">${esc(c.name)}｜感謝參與！本問卷僅限業務統計使用，嚴格遵守個資法規範。</p>
-      <div class="sec-t">基本資料</div><div class="field"><label class="lbl">性別</label>${radio('gender', ['男', '女', '不願透漏']).replace(`value="${m.gender === 'F' ? '女' : '男'}"`, `value="${m.gender === 'F' ? '女' : '男'}" checked`)}</div>
-      <div class="field"><label class="lbl">年齡</label>${radio('age', ['12歲以下', '13-22歲', '23-64歲', '65歲以上']).replace(`value="${age >= 65 ? '65歲以上' : age >= 23 ? '23-64歲' : '13-22歲'}"`, `value="${age >= 65 ? '65歲以上' : age >= 23 ? '23-64歲' : '13-22歲'}" checked`)}</div>
-      <div class="field"><label class="lbl">您的身分（可複選）</label>${chk('ident', ['一般身分者', '原住民族籍', '新住民', '上班族', '家管/退休人員', '其他'])}</div><div class="field"><label class="lbl">第一次參加本活動嗎？</label>${radio('first', ['是', '不是'])}</div><div class="field"><label class="lbl">今年還有參加其他運動 i 台灣活動或課程嗎？</label>${radio('other', ['有', '沒有'])}</div>
-      <div class="field"><label class="lbl">如何得知本活動（可複選）</label>${chk('channel', ['新北運動聚點FB', '新北體育局LINE', '運動i臺灣網頁', '主辦單位FB或官網', '親友介紹', '活動傳單、海報、電子看板', '其他'])}</div><div class="field"><label class="lbl">平時參與運動課程的頻率</label>${radio('freq', ['每週有固定參與', '偶爾有', '以前沒有運動習慣，因為本活動才開始嘗試'])}</div>
-      <div class="field"><label class="lbl">活動地點是否便利（位於居住社區附近）</label>${radio('conv', ['便利', '不便利'])}</div><div class="field"><label class="lbl">透過本活動，是否增加您對居住社區或鄰里運動資源的認識？</label>${radio('aware', ['有', '沒有'])}</div><div class="field"><label class="lbl">參加此活動對增加運動意願或養成運動習慣是否有幫助？</label>${radio('will', ['有', '沒有'])}</div>
-      <div class="sec-t">活動滿意度</div>${['活動宣傳', '活動時間', '活動內容', '活動師資', '活動場地'].map(k => `<div class="field"><label class="lbl req">${k}</label><div class="stars">${[[5, '非常滿意'], [4, '滿意'], [3, '尚可'], [2, '不滿意'], [1, '非常不滿意']].map(([v, t]) => `<label><input type="radio" name="r_${k}" value="${v}">${t}</label>`).join('')}</div></div>`).join('')}
-      <div class="sec-t">對本活動的回饋與建議</div><div class="field"><textarea name="text" placeholder="歡迎提供意見（選填）"></textarea></div><div class="err" id="s-err"></div><div class="modal-foot"><a class="btn" href="#/me/survey">取消</a><button class="btn primary lg">送出問卷</button></div></form>`;
+      ${UI.surveyFields(pre)}<div class="err" id="s-err" role="alert"></div><div class="modal-foot"><a class="btn" href="#/me/survey">取消</a><button class="btn primary lg">送出問卷</button></div></form>`;
   }
 
   function meNotices(m) {
@@ -390,7 +403,7 @@
     else if (act === 'reset') { e.preventDefault(); confirmBox('重置示範資料', '將清除您在原型中的所有操作（報名、簽到、問卷、後台異動），並還原為初始示範資料。', '確定重置', () => { Core.reset(); EF = null; FP = { step: 1, id: '' }; RG = { step: 1, data: null }; toast('已重置', 'ok'); location.hash = '#/'; route(); }, true); }
     else if (act === 'estep') { EF.step = +a.dataset.n; route(); }
     else if (act === 'logout') { S.me = null; EF = null; Core.save(); toast('已登出，期待再見！', 'ok'); if (location.hash === '' || location.hash === '#/') route(); else location.hash = '#/'; }
-    else if (act === 'demo-login') { S.me = 'M001'; Core.save(); toast('已登入示範帳號', 'ok'); location.hash = '#' + (a.dataset.next || '/me'); }
+    else if (act === 'demo-login') { S.me = 'M001'; IDLE.start(); Core.save(); toast('已登入示範帳號', 'ok'); location.hash = '#' + (a.dataset.next || '/me'); }
     else if (act === 'fp-back') { FP = { step: 1, id: '' }; route(); }
     else if (act === 'reg-back') { RG.step = 1; route(); }
     else if (act === 'pw-toggle') { const i = $('#' + a.dataset.t); const show = i.type === 'password'; i.type = show ? 'text' : 'password'; a.textContent = show ? '隱藏' : '顯示'; }
@@ -401,39 +414,44 @@
     else if (act === 'policy') { e.preventDefault(); policyModal(a.dataset.k); }
     else if (act === 'b-prev') bGo(bIdx - 1); else if (act === 'b-next') bGo(bIdx + 1); else if (act === 'b-go') bGo(+a.dataset.i);
     else if (act === 'vm') { setView(a.dataset.v); $$('.vtoggle button').forEach(b => { const on = b.dataset.v === a.dataset.v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); renderResults(); }
+    else if (act === 'fq-cat') { FQ.cat = a.dataset.v; route(); }
     else if (act === 'n-tag') { NP.tag = a.dataset.v; NP.page = 1; route(); } else if (act === 'n-page') { NP.page = +a.dataset.p; route(); }
     else if (act === 'n-img') openModal(`<img src="${esc(a.src)}" alt="" style="width:100%;border-radius:10px"><div class="modal-foot"><button class="btn" data-close>關閉</button></div>`, { wide: true, focus: false });
-    else if (act === 'n-file') { const n = S.news.find(x => x.id === a.dataset.n), f = n.files[+a.dataset.k]; const l = document.createElement('a'); l.download = f.name; l.href = f.data || URL.createObjectURL(new Blob(['（Prototype 示範附件：' + f.name + '）'], { type: 'text/plain;charset=utf-8' })); document.body.appendChild(l); l.click(); setTimeout(() => l.remove(), 500); toast('已下載 ' + f.name); }
-    else if (act === 'cancel') { const en = S.enr.find(x => x.id === a.dataset.id), c = Core.courseOf(en.courseId); confirmBox('取消報名', '確定要取消「' + esc(c.name) + '」的報名嗎？取消後名額將釋出，並通知候補學員。', '確定取消', () => { Core.setEnr(en.id, '取消', '民眾取消'); toast('已取消報名', 'ok'); route(); }, true); }
+    else if (act === 'n-file') { e.preventDefault(); const n = S.news.find(x => x.id === a.dataset.n), f = n.files[+a.dataset.k]; const l = document.createElement('a'); l.download = f.name; l.href = f.data || URL.createObjectURL(new Blob(['（Prototype 示範附件：' + f.name + '）'], { type: 'text/plain;charset=utf-8' })); document.body.appendChild(l); l.click(); setTimeout(() => l.remove(), 500); toast('已下載 ' + f.name); }
+    else if (act === 'cancel') { const en = S.enr.find(x => x.id === a.dataset.id), c = Core.courseOf(en.courseId); confirmBox(en.status === '候補' ? '退出候補' : '取消報名', en.status === '候補' ? '確定要退出「' + esc(c.name) + '」的候補嗎？' : '確定要取消「' + esc(c.name) + '」的報名嗎？取消後名額將釋出，並通知候補學員。', '確定取消', () => { if (!Core.canCancel(en)) { toast('已過取消期限，請洽課程廠商', 'bad'); route(); return; } Core.setEnr(en.id, '取消', '民眾取消'); toast('已取消報名', 'ok'); route(); }, true); }
     else if (act === 'scan') scanModal(a.dataset.c, +a.dataset.n); else if (act === 'scan-r') scanResult(a.dataset.c, +a.dataset.n, a.dataset.k);
   });
   document.addEventListener('change', e => { if (e.target.name === 'idType') $('#r-id').placeholder = e.target.value === '身分證字號' ? '例：A1xxxxxxxx' : '例：A8xxxxxxxx 或 ABxxxxxxxx'; });
-  document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('a.plink[role=button]')) { e.preventDefault(); e.target.click(); } });
-  document.addEventListener('input', e => { if (!['n-pw', 'r-pw'].includes(e.target.id)) return; const r = $('#pwrule'); if (!r) return; if (!r.dataset.t) r.dataset.t = r.textContent; const ok = Core.validPw(e.target.value); r.classList.toggle('ok', ok); r.textContent = ok ? '✔ 密碼格式符合' : r.dataset.t; });
+  document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('a[role=button]')) { e.preventDefault(); e.target.click(); } });
+  document.addEventListener('input', e => { if (e.target.id === 'fq-kw') { FQ.kw = e.target.value.trim(); $('#fq-list').innerHTML = faqList(); return; } if (!['n-pw', 'r-pw'].includes(e.target.id)) return; const r = $('#pwrule'); if (!r) return; if (!r.dataset.t) r.dataset.t = r.textContent; const ok = Core.validPw(e.target.value); r.classList.toggle('ok', ok); r.textContent = ok ? '✔ 密碼格式符合' : r.dataset.t; });
 
   document.addEventListener('submit', e => {
     const f = e.target.closest('[data-form]'); if (!f) return; e.preventDefault(); const kind = f.dataset.form; const fd = new FormData(f); const val = n => (fd.get(n) || '').toString().trim();
     if (kind === 'hsearch') location.hash = '#/courses?' + qs({ kw: val('kw'), dist: val('dist'), cat: val('cat') });
     else if (kind === 'enroll1') { EF.prio = val('prio') || '一般'; EF.step = 2; route(); }
     else if (kind === 'enroll2') { EF.a1 = !!fd.get('a1'); EF.a2 = !!fd.get('a2'); if (!EF.a1 || !EF.a2) { $('#e-err').textContent = '請勾選同意個資告知事項與簽到須知'; return; } const r = Core.enroll(S.me, EF.cid, { prio: EF.prio }); if (!r.ok) { toast(r.msg, 'bad'); return; } EF.res = r; EF.step = 3; route(); }
-    else if (kind === 'login') { const id = val('id').toUpperCase(), pw = (fd.get('pw') || '').toString(); const err = $('#l-err'); if (!id || !pw) { err.textContent = '請輸入帳號與密碼'; return; } const m = S.members.find(x => x.idno === id);
-      if (!m || m.pw !== pw) { err.innerHTML = '帳號或密碼錯誤。<a href="#/forgot">忘記密碼？</a>'; return; } S.me = m.id; Core.save(); toast('歡迎回來，' + m.name, 'ok'); location.hash = '#' + (f.dataset.next || '/me'); }
+    else if (kind === 'login') { const id = val('id').toUpperCase(), pw = (fd.get('pw') || '').toString(); const err = $('#l-err'); if (!id || !pw) { err.textContent = '請輸入帳號與密碼'; return; } const m = S.members.find(x => x.idno === id), key = 'F:' + id, lk = Core.locked(key); const say = t => { err.textContent = t; }; if (lk) { say(Core.lockText(lk)); return; }
+      if (!m || m.pw !== pw) { say(Core.failText(Core.loginFail(key, '會員帳號 ' + Core.maskId(id)))); return; } Core.loginOk(key); S.me = m.id; IDLE.start(); Core.save(); toast('歡迎回來，' + m.name, 'ok'); location.hash = '#' + (f.dataset.next || '/me'); }
     else if (kind === 'fp1') { const id = val('id').toUpperCase(); const err = $('#f-err'); if (!Core.validAcct(id)) { err.textContent = '證號格式不正確'; return; } if (!S.members.find(x => x.idno === id)) { err.innerHTML = '查無此帳號，請先 <a href="#/register">註冊</a>'; return; } FP = { step: 2, id }; route(); }
     else if (kind === 'fp2') { if (val('code') !== '123456') { $('#f-err').textContent = '驗證碼錯誤'; return; } FP.step = 3; route(); }
-    else if (kind === 'fp3') { const pw = (fd.get('pw') || '').toString(), pw2 = (fd.get('pw2') || '').toString(); const err = $('#f-err'); if (!Core.validPw(pw)) { err.textContent = '密碼至少 8 碼，需包含英文字母與數字'; return; } if (pw !== pw2) { err.textContent = '兩次輸入的密碼不一致'; return; } S.members.find(x => x.idno === FP.id).pw = pw; Core.save(); FP = { step: 4, id: '' }; toast('密碼已重設', 'ok'); route(); }
+    else if (kind === 'fp3') { const pw = (fd.get('pw') || '').toString(), pw2 = (fd.get('pw2') || '').toString(); const err = $('#f-err'); if (!Core.validPw(pw)) { err.textContent = '密碼至少 8 碼，需包含英文字母與數字'; return; } if (pw !== pw2) { err.textContent = '兩次輸入的密碼不一致'; return; } S.members.find(x => x.idno === FP.id).pw = pw; Core.loginOk('F:' + FP.id); FP = { step: 4, id: '' }; toast('密碼已重設', 'ok'); route(); }
     else if (kind === 'reg1') { const d = { name: val('name'), idType: val('idType'), idno: val('idno').toUpperCase(), gender: val('gender'), birth: val('birth'), phone: val('phone'), email: val('email'), district: val('district'), prefs: fd.getAll('prefs'), agree: !!fd.get('agree'), pw: (fd.get('pw') || '').toString() }; const pw2 = (fd.get('pw2') || '').toString(); RG.data = d; const err = $('#r-err');
       const bad = !d.name ? '請輸入姓名' : !(d.idType === '身分證字號' ? Core.validId : Core.validArc)(d.idno) ? d.idType + '格式不正確' : !d.gender ? '請選擇性別' : !d.birth ? '請選擇出生日期' : !/^09\d{8}$/.test(d.phone) ? '手機號碼需為 09 開頭的 10 碼' : !/^\S+@\S+\.\S+$/.test(d.email) ? 'Email 格式不正確' : S.members.some(x => x.idno === d.idno) ? '此證號已註冊，請直接登入；如非本人註冊請申請人工協助' : S.members.some(x => x.phone === d.phone) ? '此手機號碼已被其他會員使用' : !d.district ? '請選擇居住行政區' : !Core.validPw(d.pw) ? '密碼至少 8 碼，需包含英文字母與數字' : d.pw !== pw2 ? '兩次輸入的密碼不一致' : !d.agree ? '請勾選同意「個人資料蒐集、處理及利用告知事項」與「平台使用條款」' : '';
       $('#consent').classList.toggle('err', !d.agree);
       if (bad) { err.textContent = bad; err.scrollIntoView({ block: 'center' }); return; } d.agreeAt = Core.nowStr(); RG.step = 2; route(); }
-    else if (kind === 'reg2') { if (val('code') !== '123456') { $('#r-err').textContent = '驗證碼錯誤'; return; } const d = RG.data; const id = 'M' + String(S.members.length + 1).padStart(3, '0'); S.members.push({ id, name: d.name, gender: d.gender, birth: d.birth, idno: d.idno, phone: d.phone, email: d.email, district: d.district, prefs: d.prefs, regAt: TODAY, pw: d.pw, idType: d.idType, consent: { ver: Core.PRIVACY_VER, at: d.agreeAt } }); S.me = id; Core.save(); RG = { step: 1, data: null }; toast('註冊成功，歡迎加入！', 'ok'); location.hash = '#/courses'; }
+    else if (kind === 'reg2') { if (val('code') !== '123456') { $('#r-err').textContent = '驗證碼錯誤'; return; } const d = RG.data; const id = 'M' + String(S.members.length + 1).padStart(3, '0'); S.members.push({ id, name: d.name, gender: d.gender, birth: d.birth, idno: d.idno, phone: d.phone, email: d.email, district: d.district, prefs: d.prefs, regAt: TODAY, pw: d.pw, idType: d.idType, consent: { ver: Core.PRIVACY_VER, at: d.agreeAt } }); S.me = id; IDLE.start(); Core.save(); RG = { step: 1, data: null }; toast('註冊成功，歡迎加入！', 'ok'); location.hash = '#/courses'; }
     else if (kind === 'profile') { const m = me(); const phone = val('phone'), email = val('email'); const err = $('#p-err');
       if (!/^09\d{8}$/.test(phone)) { err.textContent = '手機號碼需為 09 開頭的 10 碼'; return; } if (!/^\S+@\S+\.\S+$/.test(email)) { err.textContent = 'Email 格式不正確'; return; } if (S.members.some(x => x !== m && x.phone === phone)) { err.textContent = '此手機號碼已被其他會員使用'; return; } err.textContent = '';
       m.district = val('district'); m.prefs = fd.getAll('prefs'); Core.save();
       const ch = []; if (email !== m.email) ch.push({ k: 'email', v: email }); if (phone !== m.phone) ch.push({ k: 'phone', v: phone });
       if (ch.length) verifyChanges(m, ch, () => { toast('個人資料已更新', 'ok'); route(); }); else toast('已儲存', 'ok'); }
-    else if (kind === 'survey') { const m = me(); const keys = ['活動宣傳', '活動時間', '活動內容', '活動師資', '活動場地']; if (keys.some(k => !fd.get('r_' + k))) { $('#s-err').textContent = '請完成「活動滿意度」五個項目'; return; }
-      S.surveys.push({ id: 'S' + (S.sidSeq++), courseId: f.dataset.cid, memberId: m.id, at: TODAY, gender: val('gender'), age: val('age'), ident: fd.getAll('ident'), first: val('first'), other: val('other'), channel: fd.getAll('channel'), freq: val('freq'), conv: val('conv'), aware: val('aware'), will: val('will'), rate: Object.fromEntries(keys.map(k => [k, +fd.get('r_' + k)])), text: val('text') }); Core.save(); toast('已送出問卷，感謝您的回饋！', 'ok'); location.hash = '#/me/survey'; }
+    else if (kind === 'survey') {
+      const m = me(), Q = Core.surveyQs(), get = q => q.type === 'multi' ? fd.getAll('q_' + q.k) : val('q_' + q.k), miss = Q.find(q => q.req && !get(q).length); if (miss) { $('#s-err').textContent = '請填寫「' + miss.t + '」'; $(`[data-q="${miss.k}"]`, f).scrollIntoView({ block: 'center' }); return; }
+      const r = { id: 'S' + (S.sidSeq++), courseId: f.dataset.cid, memberId: m.id, at: TODAY, rate: {} }; Q.forEach(q => { if (q.type === 'scale') { if (get(q)) r.rate[q.k] = +get(q); } else r[q.k] = get(q); });
+      S.surveys.push(r); Core.save(); toast('已送出問卷，感謝您的回饋！', 'ok'); location.hash = '#/me/survey'; }
   });
 
+  const tabIn = () => { const x = $('main a[href="#/me/courses"], #app a[href="#/me/courses"]'), t = x && $('.on', x.parentElement); if (t && innerWidth < 980 && t.parentElement.scrollWidth > t.parentElement.clientWidth) t.parentElement.scrollLeft = t.offsetLeft - t.parentElement.offsetLeft - 40; };
+  const IDLE = UI.idle('front', () => !!S.me, mins => { S.me = null; EF = null; Core.save(); location.hash = '#/login'; route(); openModal(`<h3>已自動登出</h3><p>您已閒置超過 ${mins} 分鐘，為保護個人資料，系統已自動登出。</p><div class="modal-foot"><button class="btn primary" data-close>重新登入</button></div>`); });
   route();
 })();
