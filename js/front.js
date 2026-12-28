@@ -58,7 +58,7 @@
   /* ---------- 共用片段 ---------- */
   function ccard(v) {
     const c = v.c;
-    return `<a class="card cc" href="#/course/${c.id}"><div class="row between"><div class="tags">${badge(v.proj.short, 'brand')}${badge(c.cat)}${badge(c.kind)}</div>${stBadge(v.st)}</div>
+    return `<a class="card cc" data-cat="${esc(v.c.cat)}" href="#/course/${c.id}"><div class="row between"><div class="tags">${badge(v.proj.short, 'brand')}${badge(c.cat)}${badge(c.kind)}</div>${stBadge(v.st)}</div>
       <h3>${esc(c.name)}</h3><div class="meta"><span>📍 ${esc(venueShort(c))}（${esc(c.io)}）</span><span>🕒 ${sched(c)}</span><span>📅 ${Core.fmtD(v.first)} 起・共 ${c.ns} 堂</span><span>📝 報名 ${Core.fmtD(c.ro)} – ${Core.fmtD(c.rc)}</span></div>
       <div><div class="row between small"><span class="muted">名額</span><b>${v.occ}/${c.cap}${v.wait ? '　候補 ' + v.wait : ''}</b></div>${bar(v.occ, c.cap, v.left === 0 ? 'bad' : v.left <= 3 ? 'warn' : 'ok')}</div></a>`;
   }
@@ -97,10 +97,10 @@
     const hot = V.filter(v => ['報名中', '額滿候補'].includes(v.st)).sort((a, b) => (b.occ + b.wait) / b.c.cap - (a.occ + a.wait) / a.c.cap).slice(0, 3);
     return `${bannerHtml()}<section class="hero"><h1>動起來，從家附近開始</h1><p>全民皆可報名，不限新北市民。查看各行政區開出的運動課程，註冊會員後即可線上報名、掃 QR 簽到，並查看自己的體適能進步。</p>
       <form class="searchbar" data-form="hsearch"><input type="search" name="kw" placeholder="搜尋課程、場地或老師" aria-label="關鍵字"><select name="dist" aria-label="行政區">${opts(DISTRICTS.map(d => ({ v: d, t: d + '區' })), '', '全部行政區')}</select><select name="cat" aria-label="運動類型">${opts(CATS, '', '全部類型')}</select><button class="btn primary">找課程</button></form></section>
-    <section class="sec"><h2>📢 最新消息</h2><div class="card" style="padding:6px 14px">${news.map(nrow).join('') || '<div class="empty">目前沒有消息</div>'}</div><div class="center mt"><a class="btn" href="#/news">查看更多</a></div></section>
-    <section class="sec"><div class="row between"><h2>🔥 熱門活動</h2><span class="small muted">依報名熱度排序</span></div><div class="grid g3">${hot.map((v, i) => `<div class="hot"><span class="rk">${i + 1}</span>${ccard(v)}</div>`).join('')}</div></section>
-    <section class="sec"><div class="row between"><h2>📅 開放報名中</h2><a href="#/courses">看全部課程 →</a></div><div class="grid g3">${open.slice(0, 6).map(ccard).join('')}</div></section>
-    <section class="sec"><h2>依行政區找課程</h2><div class="dist-grid">${DISTRICTS.map(d => `<a class="dist ${cnt[d] ? 'has' : ''}" href="#/courses?${qs({ dist: d, st: 'all' })}">${d}區<small>${cnt[d] ? cnt[d] + ' 個班' : '尚無課程'}</small></a>`).join('')}</div></section>
+    <section class="sec"><h2><i class="ln"></i>最新消息</h2><div class="card" style="padding:6px 14px">${news.map(nrow).join('') || '<div class="empty">目前沒有消息</div>'}</div><div class="center mt"><a class="btn" href="#/news">查看更多</a></div></section>
+    <section class="sec band"><div class="row between"><h2><i class="ln"></i>熱門活動</h2><span class="small muted">依報名熱度排序</span></div><div class="grid g3">${hot.map((v, i) => `<div class="hot"><span class="rk">${i + 1}</span>${ccard(v)}</div>`).join('')}</div></section>
+    <section class="sec"><div class="row between"><h2><i class="ln"></i>開放報名中</h2><a href="#/courses">看全部課程 →</a></div><div class="grid g3">${open.slice(0, 6).map(ccard).join('')}</div></section>
+    <section class="sec"><h2><i class="ln"></i>依行政區找課程</h2><div class="dist-grid">${DISTRICTS.map(d => `<a class="dist ${cnt[d] ? 'has' : ''}" href="#/courses?${qs({ dist: d, st: 'all' })}">${d}區<small>${cnt[d] ? cnt[d] + ' 個班' : '尚無課程'}</small></a>`).join('')}</div></section>
     <section class="sec"><div class="grid g2" style="align-items:start"><div class="card"><h3>報名小提醒</h3><ul class="small" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>課程<b>免費</b>，全民皆可報名，不限戶籍。</li><li>註冊需<b>身分證字號</b>（或居留證統一證號）並完成 Email 驗證。</li><li>帶狀課程（如 24 堂）<b>每人每年最多報 2 班</b>；單堂活動不限。</li><li>上課以手機<b>掃 QR Code</b> 簽到、簽退。</li><li>課程臨時異動，會以 Email／簡訊即時通知。</li></ul></div>
       ${soon.length ? `<div class="card"><h3>即將開放報名</h3>${soon.map(v => `<a href="#/course/${v.c.id}" class="row between small" style="padding:6px 0"><span>${esc(v.c.name)}</span><span class="muted">${Core.fmtD(v.c.ro)}</span></a>`).join('')}</div>` : ''}</div></section>`;
   }
